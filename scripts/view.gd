@@ -124,7 +124,7 @@ func _layer(parent: Node, painter: Callable) -> Node2D:
 func update(delta: float) -> void:
 	var lobby: bool = g.phase == g.Phase.LOBBY
 	var off := Vector2.ZERO
-	if g.shake > 0:
+	if g.shake > 0 and g.settings["shake"]:
 		off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * g.shake
 	if lobby:
 		off = Vector2(0, 250)
@@ -724,6 +724,12 @@ func _paint_weather() -> void:
 # ============================================================================
 
 func _paint_hud() -> void:
+	_paint_hud_main()
+	if g.settings_open:
+		_paint_settings()
+
+
+func _paint_hud_main() -> void:
 	var off: Vector2 = world.position
 	match g.phase:
 		g.Phase.LOBBY:
@@ -763,11 +769,21 @@ func _paint_world_labels(off: Vector2) -> void:
 		if manned:
 			var hy := ly + 14.0 if k != "cannon_top" else ly - 14.0
 			_txt(g.STATION_INFO[k]["hint"], Vector2(p.x, hy), 11, Color(1, 1, 1, 0.65), 3)
+	if g.mode == "mutiny":
+		for s in g.sailors:
+			if s.alive and s.accuse >= 0 and g.sailors[s.accuse].alive:
+				_dashed(s.pos + off, g.sailors[s.accuse].pos + off, Color(s.color, 0.75))
 	for s in g.sailors:
 		if not s.alive:
 			continue
 		var p2: Vector2 = s.pos + off
 		_txt("P%d" % (s.idx + 1), p2 + Vector2(0, -26), 13, s.color, 4)
+		if g.phase == g.Phase.VOYAGE:
+			var hint: String = g.act_hint(s)
+			if hint != "":
+				_prompt(hint, p2 + Vector2(0, 44))
+			elif s.station != "" and g.t - s.station_t < 4.0:
+				_prompt("%s: leave" % g.button_name(s.device, "spc"), p2 + Vector2(0, 44))
 		if g.mode == "mutiny":
 			if s.spc_hold > 0.4 and not s.spc_fired:
 				cv.draw_arc(p2, 27, -PI / 2, -PI / 2 + TAU * clamp(s.spc_hold / g.SABOTAGE_TIME, 0, 1), 24, Color(1, 1, 1, 0.75), 3.0)
@@ -783,6 +799,27 @@ func _paint_world_labels(off: Vector2) -> void:
 		if e["kind"] == "text":
 			var f: float = e["t"] / e["life"]
 			_txt(e["text"], e["pos"] + off + Vector2(0, -30 * f), 16, Color(e["color"], 1 - f * f), 4)
+
+
+func _prompt(text: String, c: Vector2) -> void:
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14.0
+	var r := Rect2(c - Vector2(w * 0.5, 13), Vector2(w, 18))
+	cv.draw_rect(r, Color(0.03, 0.05, 0.08, 0.78))
+	cv.draw_rect(r, Color(1, 0.82, 0.4, 0.55), false, 1.0)
+	_txt(text, c + Vector2(0, 1), 12, Color(1, 0.93, 0.75), 0)
+
+
+func _dashed(a: Vector2, b: Vector2, col: Color) -> void:
+	var d := b - a
+	var len := d.length()
+	if len < 1.0:
+		return
+	var dir := d / len
+	var x := fmod(g.t * 30.0, 14.0)
+	while x < len - 8.0:
+		cv.draw_line(a + dir * x, a + dir * min(x + 8.0, len), col, 2.0, true)
+		x += 14.0
+	cv.draw_colored_polygon(PackedVector2Array([b - dir * 18 + Vector2(-dir.y, dir.x) * 6, b - dir * 8, b - dir * 18 - Vector2(-dir.y, dir.x) * 6]), col)
 
 
 func _skull(p: Vector2) -> void:
@@ -834,7 +871,7 @@ func _paint_bar() -> void:
 	cv.draw_line(Vector2(0, 54), Vector2(g.W, 54), Color("c9a227", 0.5), 1.0)
 	var bx := 220.0
 	var bw := 840.0
-	var prog: float = clamp(g.distance / g.GOAL_DIST, 0, 1)
+	var prog: float = clamp(g.distance / g.goal, 0, 1)
 	# A rope-and-chart style voyage line.
 	cv.draw_rect(Rect2(bx, 22, bw, 8), Color(0.85, 0.78, 0.6, 0.18))
 	for i in 21:
@@ -843,8 +880,8 @@ func _paint_bar() -> void:
 	_ball(Vector2(bx + bw * prog, 26), 8, Color("9a6a3a"), 3)
 	_txt("PORT", Vector2(bx + bw + 30, 32), 14, Color("59cd90"), 3)
 	_txt("SHIP HAPPENS", Vector2(105, 33), 18, Color("ffd166"), 4)
-	var mode_label := "MUTINY MODE" if g.mode == "mutiny" else "CHAOS CREW"
-	_txt(mode_label, Vector2(g.W - 80, 33), 13, Color("ff9f9f") if g.mode == "mutiny" else Color("8ecae6"), 3)
+	var mode_label: String = ("MUTINY MODE" if g.mode == "mutiny" else "CHAOS CREW") + " · " + g.DIFFICULTIES[g.difficulty]["label"]
+	_txt(mode_label, Vector2(g.W - 95, 33), 12, Color("ff9f9f") if g.mode == "mutiny" else Color("8ecae6"), 3)
 	if g.water > 60.0 and g.phase == g.Phase.VOYAGE:
 		_txt("WE'RE TAKING ON WATER!", Vector2(g.W * 0.5, 82), 20 + int(sin(g.t * 10.0) * 2.0), Color("ff6b6b"), 5)
 	if g.banner_time > 0 and g.phase != g.Phase.END:
@@ -864,7 +901,9 @@ func _paint_lobby() -> void:
 	_txt("MUTINY MODE", Vector2(g.W * 0.5 + 150, 205), 26, mut_col, 5)
 	var desc := "Co-op: keep the ship afloat and reach port." if g.mode == "chaos" else "One crewmate is a secret traitor. Accuse together to throw them overboard."
 	_txt(desc, Vector2(g.W * 0.5, 235), 16, Color(1, 1, 1, 0.85), 4)
-	_txt("[TAB / Select] switch mode", Vector2(g.W * 0.5, 260), 13, Color(1, 1, 1, 0.6), 3)
+	var d: Dictionary = g.DIFFICULTIES[g.difficulty]
+	_txt("[TAB / Select] mode      [F2 / LB] seas: %s      [F3 / RB] settings      [F11] fullscreen" % d["label"], Vector2(g.W * 0.5, 260), 13, Color(1, 1, 1, 0.65), 3)
+	_txt(d["desc"], Vector2(g.W * 0.5, 278), 12, d["color"], 3)
 	for i in 8:
 		var col := i % 4
 		var row := i / 4
@@ -930,10 +969,34 @@ func _paint_end() -> void:
 			_ball(Vector2(g.W * 0.5 - 272, y - 4), 11, a["color"], 3)
 			_txt("%s  ·  P%d" % [a["title"], a["who"] + 1], Vector2(g.W * 0.5 - 40, y - 4), 17, a["color"].lightened(0.3), 3)
 			_txt(a["why"], Vector2(g.W * 0.5 + 170, y - 4), 13, Color(1, 1, 1, 0.75), 0)
-	_txt("[SPACE / Start] back to the docks", Vector2(g.W * 0.5, 660), 20, Color("8ecae6"), 5)
+	_txt("[SPACE / Start] sail again      [TAB / Select / ESC] back to the docks", Vector2(g.W * 0.5, 660), 20, Color("8ecae6"), 5)
 
 
 func _paint_pause() -> void:
 	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0, 0, 0, 0.55))
 	_txt("PAUSED", Vector2(g.W * 0.5, 320), 56, Color("ffd166"), 8)
-	_txt("[SPACE / Start / ESC] resume      [TAB / Select] abandon ship (back to lobby)", Vector2(g.W * 0.5, 380), 18, Color.WHITE, 4)
+	_txt("[SPACE / Start / ESC] resume      [TAB / Select] abandon ship (back to lobby)      [F3 / RB] settings", Vector2(g.W * 0.5, 380), 18, Color.WHITE, 4)
+
+
+func _paint_settings() -> void:
+	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0, 0, 0, 0.6))
+	var r := Rect2(g.W * 0.5 - 300, 170, 600, 380)
+	cv.draw_rect(r, Color(0.03, 0.04, 0.06, 0.95))
+	_panel(r)
+	_txt("SETTINGS", Vector2(g.W * 0.5, 215), 34, Color("ffd166"), 6)
+	for i in g.SETTINGS_ITEMS.size():
+		var item: Dictionary = g.SETTINGS_ITEMS[i]
+		var y: float = 270.0 + i * 50.0
+		var sel: bool = i == g.settings_idx
+		if sel:
+			cv.draw_rect(Rect2(r.position.x + 16, y - 22, r.size.x - 32, 36), Color(1, 0.82, 0.4, 0.14))
+		var col := Color("ffd166") if sel else Color(1, 1, 1, 0.85)
+		cv.draw_string(font, Vector2(r.position.x + 36, y + 2), item["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+		var v = g.settings[item["key"]]
+		if v is bool:
+			_txt("< ON >" if v else "< OFF >", Vector2(r.end.x - 90, y + 2), 17, Color("59cd90") if v else Color("ff6b6b"), 0)
+		else:
+			for k in 10:
+				var bx: float = r.end.x - 190 + k * 18
+				cv.draw_rect(Rect2(bx, y - 10, 14, 14), Color("ffd166") if k < int(v) else Color(1, 1, 1, 0.15))
+	_txt("Up/Down: choose     Left/Right: change     [F3 / RB / ESC] close", Vector2(g.W * 0.5, 530), 13, Color(1, 1, 1, 0.6), 0)

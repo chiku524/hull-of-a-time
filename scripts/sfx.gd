@@ -10,6 +10,33 @@ var _next := 0
 var _sea: AudioStreamPlayer
 var _wind: AudioStreamPlayer
 var _cooldown := {}
+var _music: AudioStreamPlayer
+var _music_vol := 0.6
+var _music_on := true
+
+## An original sea shanty in D dorian, 6/8. Each note: [semitones from D4, eighths].
+## -99 is a rest. Two 8-bar phrases (A, B).
+const SHANTY := [
+	[0, 2], [7, 1], [7, 2], [3, 1],
+	[5, 2], [2, 1], [-2, 2], [2, 1],
+	[0, 2], [7, 1], [7, 2], [10, 1],
+	[12, 3], [7, 3],
+	[10, 2], [7, 1], [5, 2], [2, 1],
+	[3, 2], [0, 1], [2, 2], [-2, 1],
+	[0, 2], [3, 1], [2, 2], [-2, 1],
+	[0, 3], [-99, 3],
+	[12, 2], [12, 1], [10, 2], [7, 1],
+	[10, 2], [10, 1], [7, 2], [5, 1],
+	[3, 2], [5, 1], [7, 2], [10, 1],
+	[7, 3], [-99, 3],
+	[12, 2], [10, 1], [7, 2], [5, 1],
+	[3, 2], [2, 1], [0, 2], [-2, 1],
+	[0, 2], [7, 1], [5, 2], [2, 1],
+	[0, 6],
+]
+## Bass root per bar, semitones from D3.
+const SHANTY_BASS := [0, -2, 0, -5, -2, -4, -2, 0, -4, -2, -7, -5, -4, -2, -5, 0]
+const EIGHTH := 0.19
 
 
 func _ready() -> void:
@@ -36,6 +63,7 @@ func _ready() -> void:
 		_players.append(p)
 	_sea = _loop_player(_make(4.0, func(t: float, i: int): return _sea_noise(t, rng), true), -14.0)
 	_wind = _loop_player(_make(4.0, func(t: float, i: int): return _wind_noise(t, rng), true), -80.0)
+	_music = _loop_player(_make_shanty(rng), -12.0)
 
 
 func _process(delta: float) -> void:
@@ -61,6 +89,104 @@ func play(name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 func set_storm(amount: float) -> void:
 	if _wind:
 		_wind.volume_db = lerpf(-60.0, -8.0, clamp(amount, 0.0, 1.0))
+
+
+## Music speeds up (and climbs in pitch) as the ship floods.
+func set_music_tempo(scale: float, voyage: bool) -> void:
+	if _music:
+		_music.pitch_scale = lerpf(_music.pitch_scale, scale, 0.05)
+		var target := _vol_db(_music_vol) + (0.0 if voyage else -4.0)
+		_music.volume_db = lerpf(_music.volume_db, target, 0.1)
+
+
+func set_music_volume(v: float) -> void:
+	_music_vol = v
+	if _music:
+		_music.volume_db = _vol_db(v)
+
+
+func _vol_db(v: float) -> float:
+	return -80.0 if v <= 0.001 else linear_to_db(v) - 10.0
+
+
+func _make_shanty(rng: RandomNumberGenerator) -> AudioStreamWAV:
+	var bar := EIGHTH * 6.0
+	var total := bar * SHANTY_BASS.size()
+	var n := int(total * RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(n)
+	# Melody: a reedy squeezebox (odd harmonics + vibrato + bellows swell).
+	var start := 0.0
+	for note in SHANTY:
+		var dur: float = note[1] * EIGHTH
+		if note[0] != -99:
+			var f: float = 293.66 * pow(2.0, note[0] / 12.0)
+			_add_voice(buf, start, dur, f, 0.28, true)
+			_add_voice(buf, start, dur, f * 0.5, 0.08, true)
+		start += dur
+	# Bass on beats 1 and 4, stomps and a tambourine shake.
+	for b in SHANTY_BASS.size():
+		var t0 := b * bar
+		var fb: float = 146.83 * pow(2.0, (SHANTY_BASS[b] - 12) / 12.0)
+		_add_voice(buf, t0, EIGHTH * 2.6, fb, 0.32, false)
+		_add_voice(buf, t0 + EIGHTH * 3.0, EIGHTH * 2.6, fb * 1.5, 0.22, false)
+		for beat in [0.0, 3.0]:
+			_add_stomp(buf, t0 + beat * EIGHTH, rng)
+		for beat in [1.5, 4.5]:
+			_add_shake(buf, t0 + beat * EIGHTH, rng)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		data.encode_s16(i * 2, int(clamp(buf[i], -1.0, 1.0) * 30000.0))
+	var s2 := AudioStreamWAV.new()
+	s2.format = AudioStreamWAV.FORMAT_16_BITS
+	s2.mix_rate = RATE
+	s2.data = data
+	s2.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s2.loop_end = n
+	return s2
+
+
+func _add_voice(buf: PackedFloat32Array, t0: float, dur: float, f: float, amp: float, reed: bool) -> void:
+	var i0 := int(t0 * RATE)
+	var n := int((dur + 0.06) * RATE)
+	var ph := 0.0
+	for k in n:
+		var i := i0 + k
+		if i >= buf.size():
+			break
+		var t := float(k) / RATE
+		var env := minf(t / 0.025, 1.0) * (1.0 - smoothstep(dur - 0.03, dur + 0.06, t))
+		var vib := 1.0 + (0.006 * sin(TAU * 5.5 * t) if reed else 0.0)
+		ph += TAU * f * vib / RATE
+		var v: float
+		if reed:
+			v = sin(ph) + 0.45 * sin(3.0 * ph) + 0.25 * sin(5.0 * ph) + 0.12 * sin(7.0 * ph)
+			v *= 0.85 + 0.15 * sin(TAU * 2.0 * t)
+		else:
+			v = sin(ph) + 0.3 * sin(2.0 * ph)
+			env *= exp(-t * 2.5)
+		buf[i] += v * env * amp * 0.5
+
+
+func _add_stomp(buf: PackedFloat32Array, t0: float, rng: RandomNumberGenerator) -> void:
+	var i0 := int(t0 * RATE)
+	for k in int(0.18 * RATE):
+		var i := i0 + k
+		if i >= buf.size():
+			break
+		var t := float(k) / RATE
+		buf[i] += (sin(TAU * (70.0 - 80.0 * t) * t) * 0.5 + rng.randf_range(-1, 1) * 0.12 * exp(-t * 60.0)) * exp(-t * 18.0)
+
+
+func _add_shake(buf: PackedFloat32Array, t0: float, rng: RandomNumberGenerator) -> void:
+	var i0 := int(t0 * RATE)
+	for k in int(0.08 * RATE):
+		var i := i0 + k
+		if i >= buf.size():
+			break
+		var t := float(k) / RATE
+		buf[i] += rng.randf_range(-1, 1) * 0.07 * exp(-t * 40.0)
 
 
 func set_ambience(on: bool) -> void:

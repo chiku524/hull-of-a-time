@@ -58,6 +58,14 @@ const PARROT_MUTINY_LINES := [
 	"THROW THE TALL ONE OVERBOARD!",
 ]
 
+const DIFFICULTIES := {
+	"calm": {"label": "CALM SEAS", "desc": "Gentler hazards, shorter voyage. Great for first-timers.", "hazard": 1.35, "leak": 0.7, "goal": 800.0, "color": Color("59cd90")},
+	"choppy": {"label": "CHOPPY", "desc": "The intended chaos.", "hazard": 1.0, "leak": 1.0, "goal": 1000.0, "color": Color("ffd166")},
+	"hurricane": {"label": "HURRICANE", "desc": "Relentless hazards, longer voyage. Good luck.", "hazard": 0.7, "leak": 1.3, "goal": 1200.0, "color": Color("ff5a5f")},
+}
+const DIFF_ORDER := ["calm", "choppy", "hurricane"]
+const SETTINGS_PATH := "user://settings.cfg"
+
 const STATION_INFO := {
 	"helm": {"label": "HELM", "hint": "stick up/down: steer"},
 	"pump": {"label": "PUMP", "hint": "mash ACT: pump water"},
@@ -86,6 +94,7 @@ class Sailor:
 	var shove_cd := 0.0
 	var stun := 0.0
 	var bob := 0.0
+	var station_t := -99.0
 	# Per-voyage stats for end-of-round awards.
 	var n_patched := 0
 	var n_pumps := 0
@@ -99,6 +108,12 @@ class Sailor:
 
 # --- State ------------------------------------------------------------------
 var sfx: Node
+var difficulty := "choppy"
+var goal := GOAL_DIST
+var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "fullscreen": false}
+var settings_open := false
+var settings_idx := 0
+var menu_prev := Vector2.ZERO
 var view: Node
 var paused := false
 var awards: Array = []
@@ -153,11 +168,13 @@ var stats := {}
 func _ready() -> void:
 	randomize()
 	_reset_stations()
+	_load_settings()
 	sfx = preload("res://scripts/sfx.gd").new()
 	add_child(sfx)
 	view = preload("res://scripts/view.gd").new()
 	add_child(view)
 	view.setup(self)
+	_apply_settings()
 
 
 # ============================================================================
@@ -213,10 +230,15 @@ func _poll_input() -> void:
 	var start := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_ENTER)
 	var mode_btn := Input.is_physical_key_pressed(KEY_TAB)
 	var back := Input.is_physical_key_pressed(KEY_ESCAPE)
+	var diff := Input.is_physical_key_pressed(KEY_F2)
+	var menu := Input.is_physical_key_pressed(KEY_F3)
+	var full := Input.is_physical_key_pressed(KEY_F11)
 	for j in Input.get_connected_joypads():
 		start = start or Input.is_joy_button_pressed(j, JOY_BUTTON_START)
 		mode_btn = mode_btn or Input.is_joy_button_pressed(j, JOY_BUTTON_BACK)
-	sys_cur = {"start": start, "mode": mode_btn, "back": back}
+		diff = diff or Input.is_joy_button_pressed(j, JOY_BUTTON_LEFT_SHOULDER)
+		menu = menu or Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_SHOULDER)
+	sys_cur = {"start": start, "mode": mode_btn, "back": back, "diff": diff, "menu": menu, "full": full}
 
 
 func _down(id: String, key: String) -> bool:
@@ -247,6 +269,21 @@ func _process(delta: float) -> void:
 	delta = min(delta, 0.05)
 	t += delta
 	_poll_input()
+	if _sys_pressed("full"):
+		settings["fullscreen"] = not settings["fullscreen"]
+		_apply_settings()
+		_save_settings()
+	if settings_open:
+		_update_settings_menu()
+		sfx.set_storm(0.0)
+		view.update(delta)
+		return
+	if _sys_pressed("menu") and (phase == Phase.LOBBY or paused):
+		settings_open = true
+		settings_idx = 0
+		sfx.play("creak", -8.0, 1.4)
+		view.update(delta)
+		return
 	match phase:
 		Phase.LOBBY:
 			_update_lobby()
@@ -258,12 +295,16 @@ func _process(delta: float) -> void:
 				sfx.play("creak", -6.0)
 			elif paused and _sys_pressed("mode"):
 				paused = false
-				phase = Phase.LOBBY
+				_go_lobby()
 			elif not paused:
 				_update_voyage(delta)
 		Phase.END:
 			_update_end(delta)
 	sfx.set_storm(1.0 if event == "storm" and phase == Phase.VOYAGE and not paused else 0.0)
+	var tempo := 1.0
+	if phase == Phase.VOYAGE:
+		tempo = 1.0 + 0.3 * clamp((water - 30.0) / 60.0, 0.0, 1.0)
+	sfx.set_music_tempo(tempo, phase == Phase.VOYAGE and not paused)
 	view.update(delta)
 
 
@@ -283,6 +324,9 @@ func _update_lobby() -> void:
 	if _sys_pressed("mode"):
 		mode = "mutiny" if mode == "chaos" else "chaos"
 		sfx.play("bell", -10.0, 1.5 if mode == "mutiny" else 1.0)
+	if _sys_pressed("diff"):
+		difficulty = DIFF_ORDER[(DIFF_ORDER.find(difficulty) + 1) % DIFF_ORDER.size()]
+		sfx.play("bell", -10.0, [0.8, 1.0, 1.3][DIFF_ORDER.find(difficulty)])
 	if _sys_pressed("start") and sailors.size() >= 1:
 		start_game()
 
@@ -305,8 +349,24 @@ func _update_reveal(delta: float) -> void:
 
 func _update_end(_delta: float) -> void:
 	_tick_effects(_delta)
-	if _sys_pressed("start") or _sys_pressed("back"):
-		phase = Phase.LOBBY
+	if _sys_pressed("start"):
+		start_game()  # same crew, same mode: sail again
+	elif _sys_pressed("mode") or _sys_pressed("back"):
+		_go_lobby()
+
+
+func _go_lobby() -> void:
+	phase = Phase.LOBBY
+	paused = false
+	leaks.clear()
+	rocks.clear()
+	tentacles.clear()
+	effects.clear()
+	parrot = {}
+	event = ""
+	water = 0.0
+	banner_time = 0.0
+	_reset_stations()
 
 
 func _sailor_by_device(id: String) -> Sailor:
@@ -341,6 +401,7 @@ func _reset_stations() -> void:
 
 func start_game() -> void:
 	_reset_stations()
+	goal = DIFFICULTIES[difficulty]["goal"]
 	ship_y = 0.0
 	ship_vy = 0.0
 	distance = 0.0
@@ -438,7 +499,7 @@ func _update_voyage(delta: float) -> void:
 			_finish("THE SEA WINS. AGAIN.", sub)
 		else:
 			_finish("SHIP HAPPENED. YOU SANK.", sub)
-	elif distance >= GOAL_DIST:
+	elif distance >= goal:
 		var sub2 := "Made port in %.0f seconds with %d rock%s to the face." % [stats["time"], stats["rocks_hit"], "" if stats["rocks_hit"] == 1 else "s"]
 		if mode == "mutiny":
 			sub2 = "The traitor%s %s. " % ["s were" if _traitor_names().contains(",") else " was", _traitor_names()] + sub2
@@ -555,12 +616,12 @@ func _end_event(msg: String) -> void:
 
 ## 0 at the harbor, 1 at port: hazards ramp up as the voyage goes on.
 func _heat() -> float:
-	return clamp(distance / GOAL_DIST, 0.0, 1.0)
+	return clamp(distance / goal, 0.0, 1.0)
 
 
 ## More sailors means more hands, so the sea fights back harder.
 func _crew_factor() -> float:
-	return 0.8 + 0.07 * _alive_count()
+	return (0.8 + 0.07 * _alive_count()) / DIFFICULTIES[difficulty]["hazard"]
 
 
 func _alive_count() -> int:
@@ -702,6 +763,7 @@ func _take_station(s: Sailor, st: String) -> void:
 	stations[st]["charge"] = 0.0
 	s.pos = stations[st]["pos"] + stations[st]["stand"]
 	sfx.play("creak", -10.0, 1.6)
+	s.station_t = t
 
 
 func _leave_station(s: Sailor) -> void:
@@ -923,7 +985,7 @@ func _update_leaks(delta: float) -> void:
 	for l in leaks:
 		l["age"] += delta
 		l["patch"] = max(0.0, l["patch"] - delta)
-	water = min(100.0, water + leaks.size() * LEAK_WATER_RATE * delta)
+	water = min(100.0, water + leaks.size() * LEAK_WATER_RATE * DIFFICULTIES[difficulty]["leak"] * delta)
 
 
 func _update_tentacles(delta: float) -> void:
@@ -1148,3 +1210,101 @@ func _compute_awards() -> void:
 			scored.append({"title": d["title"], "why": d["why"] % int(best_v), "who": best.idx, "color": d["color"], "score": best_v / max(1.0, d["min"])})
 	scored.sort_custom(func(a, b): return a["score"] > b["score"])
 	awards = scored.slice(0, 5)
+
+
+# ============================================================================
+# Settings (persisted to user://settings.cfg)
+# ============================================================================
+
+const SETTINGS_ITEMS := [
+	{"key": "master", "label": "Master volume"},
+	{"key": "music", "label": "Shanty volume"},
+	{"key": "shake", "label": "Screen shake"},
+	{"key": "fx", "label": "Film effects (grain, vignette, bloom)"},
+	{"key": "fullscreen", "label": "Fullscreen (F11)"},
+]
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	for k in settings.keys():
+		settings[k] = cfg.get_value("settings", k, settings[k])
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for k in settings.keys():
+		cfg.set_value("settings", k, settings[k])
+	cfg.save(SETTINGS_PATH)
+
+
+func _apply_settings() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(max(0.0001, settings["master"] / 10.0)))
+	sfx.set_music_volume(settings["music"] / 10.0)
+	if view:
+		view.post_rect.visible = settings["fx"]
+	if DisplayServer.get_name() != "headless":
+		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != want:
+			DisplayServer.window_set_mode(want)
+
+
+## Any device can drive the menu: stick/arrows up-down to pick, left-right to change.
+func _update_settings_menu() -> void:
+	var mv := Vector2.ZERO
+	for id in cur.keys():
+		var m: Vector2 = cur[id]["move"]
+		if m.length() > mv.length():
+			mv = m
+	var step := Vector2(round(mv.x), round(mv.y))
+	var edge := step != menu_prev
+	menu_prev = step
+	if edge and step.y != 0:
+		settings_idx = wrapi(settings_idx + int(step.y), 0, SETTINGS_ITEMS.size())
+		sfx.play("patch", -12.0, 1.5)
+	if edge and step.x != 0:
+		var k: String = SETTINGS_ITEMS[settings_idx]["key"]
+		if settings[k] is bool:
+			settings[k] = not settings[k]
+		else:
+			settings[k] = clampi(int(settings[k]) + int(step.x), 0, 10)
+		_apply_settings()
+		sfx.play("bell", -12.0, 1.2)
+	if _sys_pressed("menu") or _sys_pressed("back") or _sys_pressed("start"):
+		settings_open = false
+		_save_settings()
+
+
+## Short label for a device's ACT / SPECIAL buttons, for on-screen prompts.
+func button_name(device: String, which: String) -> String:
+	if device.begins_with("kb"):
+		var key: int = KB_SCHEMES[int(device.substr(2))][which]
+		var labels := {KEY_PERIOD: ".", KEY_SLASH: "/", KEY_KP_9: "Num9", KEY_KP_7: "Num7"}
+		if labels.has(key):
+			return labels[key]
+		var mapped: int = KEY_NONE
+		if DisplayServer.get_name() != "headless":
+			mapped = DisplayServer.keyboard_get_keycode_from_physical(key)
+		return OS.get_keycode_string(mapped if mapped != KEY_NONE else key)
+	if device.begins_with("pad"):
+		return "A" if which == "act" else "B"
+	return which.to_upper()
+
+
+## What pressing ACT would do right now for this sailor (for prompts).
+func act_hint(s: Sailor) -> String:
+	if s.station != "":
+		return ""
+	var st := _nearest_station(s.pos)
+	if st != "":
+		if stations[st]["jam"] > 0:
+			return "hold %s: unjam" % button_name(s.device, "act")
+		if stations[st]["manned"] == -1:
+			return "%s: take %s" % [button_name(s.device, "act"), STATION_INFO[st]["label"]]
+	if _nearest_leak(s.pos, 34.0) != null:
+		return "hold %s: patch" % button_name(s.device, "act")
+	if not parrot.is_empty() and parrot["state"] != "leave" and not _parrot_on(s) and s.pos.distance_to(parrot["pos"]) < 55:
+		return "%s: shoo parrot" % button_name(s.device, "act")
+	return ""

@@ -26,6 +26,9 @@ func _check(cond: bool, msg: String) -> void:
 
 func _process(_delta: float) -> bool:
 	frame += 1
+	if frame == 1 and (game.get_script() == null or game.get("view") == null):
+		print("FAILURES: game script failed to load")
+		return true
 	match frame:
 		1:
 			for i in 4:
@@ -127,6 +130,15 @@ func _process(_delta: float) -> bool:
 		game.paused = false
 	if frame == 1400:
 		_check(game.phase == game.Phase.END and game.end_title.contains("SANK"), "full water should sink the ship (%s)" % game.end_title)
+		# Difficulty, prompts, button names, play-again.
+		game.difficulty = "calm"
+		game.start_game()
+		_check(game.goal == 800.0, "calm seas should shorten the voyage")
+		_check(game.button_name("kb0", "act") == "E", "kb0 ACT should read E (got %s)" % game.button_name("kb0", "act"))
+		var s0 = game.sailors[0]
+		s0.pos = game.stations["helm"]["pos"]
+		_check(game.act_hint(s0).contains("take HELM"), "prompt should offer the helm (got '%s')" % game.act_hint(s0))
+		game.difficulty = "choppy"
 		if failures.is_empty():
 			print("ALL SIM CHECKS PASSED")
 		else:

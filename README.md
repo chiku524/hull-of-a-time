@@ -66,18 +66,28 @@ Up to 8 players: 4 keyboard layouts plus any number of gamepads. Join from the l
 - **SPECIAL (tap):** leave your station. On open deck: **shove** a crewmate in Chaos Crew, **accuse** them in Mutiny Mode.
 - **SPECIAL (hold 2s):** sabotage, if you're a traitor.
 - **Lobby:** `Tab` / Select switches mode, `Space` / `Enter` / Start sets sail.
-- **Pause:** `Space` / `Esc` / Start pauses the voyage. While paused, `Tab` / Select abandons ship back to the lobby.
+- **Lobby extras:** `F2` / LB cycles the seas (Calm, Choppy, Hurricane). `F3` / RB opens settings. `F11` toggles fullscreen anywhere.
+- **Pause:** `Space` / `Esc` / Start pauses the voyage. While paused, `Tab` / Select abandons ship back to the lobby and `F3` / RB opens settings.
+- **After a voyage:** `Space` / Start sails again with the same crew; `Tab` / Select / `Esc` returns to the docks.
 - **Rumble:** gamepads shake on rock hits, rogue waves, shoves and cannon fire.
 
 Keys are bound by physical position, so the layouts work on AZERTY and other keyboards too.
 
 ## Party features
 
+- **Button prompts that teach as you play.** Walk up to anything useful and a prompt appears under your sailor using *your own* key, e.g. `E: take HELM`, `hold O: patch`, `A: shoo parrot`. Taking a station briefly shows how to leave it.
+- **An original sea shanty.** A squeezebox, bass and foot-stomp shanty (written for this game, synthesized at startup) plays throughout and speeds up as the hull floods.
+- **Three seas.** *Calm Seas* (gentler hazards, shorter trip) for first-timers, *Choppy* (the intended chaos) and *Hurricane* (relentless, longer trip).
+- **Settings that stick.** Master and music volume, screen shake, film effects and fullscreen, saved between sessions.
+- **Readable Mutiny.** Accusations are drawn as dashed arrows from accuser to suspect, so everyone can see the vote forming.
+- **Sail again.** One button restarts with the same crew and mode.
 - **Hazards ramp up.** The closer you get to port, the more often rocks and events hit, and bigger crews face a busier sea.
 - **First-voyage tips.** The first voyage of a session walks new players through stations, the fog, the wind and leaks.
 - **Crew awards.** Every voyage ends with tongue-in-cheek awards for the standouts: *Duct Tape Legend* (most leaks patched), *Bilge Rat* (most pump strokes), *Kraken's Nightmare*, *Professional Shover*, *Iron Grip*, *Eagle Eye*, *Favorite Perch* (wore the parrot longest) and, in Mutiny, *Master Saboteur*.
 
 ![Crew awards](docs/end.png)
+
+![Settings](docs/settings.png)
 
 ## Art direction: semi-realistic toy diorama
 
@@ -104,7 +114,7 @@ The look is a top-down "tabletop diorama": real-world materials and lighting, sl
 3. Press E, O, `.` or a gamepad's A button to join, then Space to set sail.
 
 ### Tests
-A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards and pausing, then checks both the "reach port" and "sink" endings.
+A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards, pausing, difficulty, button prompts, then checks both the "reach port" and "sink" endings.
 
 ```sh
 godot --headless --fixed-fps 60 --path . --script res://tests/sim_test.gd
@@ -146,7 +156,8 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 - [x] Pause, difficulty ramp, first-voyage tips, crew awards
 
 **Next**
-- [ ] A sea-shanty soundtrack that speeds up as water rises
+- [x] Original sea-shanty soundtrack that speeds up as water rises
+- [x] Contextual button prompts, difficulty select, saved settings, sail-again
 - [ ] Sailor customization (hats, beards, coats) and idle/working animations
 - [ ] More stations: anchor, crow's-nest spyglass, galley (feed the crew or they slow down), map table
 - [ ] Split-information "mini-screens" per player on phones (Jackbox-style companion page) for true hidden roles

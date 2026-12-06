@@ -113,5 +113,11 @@ func _process(_delta: float) -> bool:
 		game.distance = game.GOAL_DIST
 	if frame == 240:
 		_snap("end")
+		game._go_lobby()
+		game.settings_open = true
+		game.settings_idx = 1
+	if frame == 250:
+		_snap("settings")
+		game.settings_open = false
 		return true
 	return false
