@@ -1,0 +1,12 @@
+"lang"
+{
+	"Language" "english"
+	"Tokens"
+	{
+		"#Status_Lobby" "Rounding up a crew at the docks"
+		"#Status_Voyage" "{#Mode_%mode%}: %crew% sailors, %route%"
+		"#Status_Docked" "Counting the damage in port"
+		"#Mode_Chaos" "Chaos Crew"
+		"#Mode_Mutiny" "Mutiny Mode"
+	}
+}

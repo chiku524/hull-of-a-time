@@ -30,6 +30,8 @@ func _process(_delta: float) -> bool:
 	if frame == 1 and (game.get_script() == null or game.get("view") == null):
 		print("FAILURES: game script failed to load")
 		return true
+	if frame == 1:
+		game.platform.reset_local()
 	match frame:
 		1:
 			for i in 4:
@@ -113,6 +115,9 @@ func _process(_delta: float) -> bool:
 		_check(game.phase == game.Phase.END, "majority vote on the traitor should end the round")
 		_check(game.end_title == "MUTINY CRUSHED!", "crew should win: got '%s'" % game.end_title)
 		_check(game.awards.size() > 0, "crew who patched and fired should get awards")
+		_check(game.platform.unlocked.has("MUTINY_CRUSHED"), "crushing the mutiny should unlock its achievement")
+		_check(game.platform.stats["patched"] >= 1 and game.platform.stats["tentacles"] >= 1, "lifetime stats should count patches and tentacles")
+		_check(not game.toasts.is_empty(), "unlocking should show a toast")
 		# Chaos run to port, fast-forwarded.
 		game.phase = game.Phase.LOBBY
 		game.mode = "chaos"
@@ -120,6 +125,7 @@ func _process(_delta: float) -> bool:
 		game.distance = game.GOAL_DIST - 0.5
 	if frame == 1300:
 		_check(game.phase == game.Phase.END and game.end_title.begins_with("LAND HO"), "reaching port should win (%s)" % game.end_title)
+		_check(game.platform.unlocked.has("FIRST_PORT"), "reaching port should unlock Land Ho!")
 		game.start_game()
 		game.water = 99.9
 		game._add_leak(Vector2(300, 380))

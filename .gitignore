@@ -6,3 +6,6 @@ builds/
 *.tmp
 .DS_Store
 build/
+# GodotSteam is installed by tools/install_godotsteam.sh, not committed
+addons/godotsteam/
+steam_appid.txt

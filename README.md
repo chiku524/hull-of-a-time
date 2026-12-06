@@ -156,11 +156,25 @@ scripts/view.gd      Rendering: layered scene, procedural art, HUD
 scripts/sfx.gd       Procedural sound synthesis
 shaders/             Ocean, wood, fog and post-process shaders
 tests/sim_test.gd    Headless bot playthrough
+scripts/platform.gd  Steam layer: achievements, stats, rich presence, Remote Play (works without Steam)
 tests/screenshots.gd Staged screenshots for this README
+tests/store_shots.gd Staged 1080p/4K shots for the Steam store
+tools/               Store asset generator, GodotSteam installer, SteamPipe upload script
+steam/               Store kit, achievement icons, SteamPipe scripts, rich presence tokens
 docs/                Screenshots
 ```
 
 There are no third-party or borrowed assets in this repo. Every visual and every sound is generated in code, so the game is original from the first line.
+
+## Steam
+
+The game is ready to go on Steam once the account steps are done. Start with [STEAM_LAUNCH.md](STEAM_LAUNCH.md), a step-by-step checklist that marks which steps only the owner can do (Steamworks signup, the app fee, tax and bank details, review submissions).
+
+- **Achievements:** 14 of them, saved locally and synced to Steam when GodotSteam is installed. Press Start in the lobby, then pick Achievements. See [steam/achievements.md](steam/achievements.md).
+- **Remote Play Together:** the game is local multiplayer, so friends join over Steam with no netcode. The settings menu has an Invite button that opens the Steam overlay.
+- **Steam Deck:** GL Compatibility renderer, full controller support, runs fullscreen on Deck.
+- **Store kit:** capsules, library art and screenshots rendered from the real game in [steam/store/](steam/store/), plus copy and tags in [store_page.md](steam/store/store_page.md) and a [trailer plan](steam/store/trailer_plan.md).
+- **Uploads:** `tools/steam_upload.sh` for a manual upload, or push a `v*` tag and CI uploads to the beta branch.
 
 ## Why Godot 4
 
@@ -190,10 +204,12 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 - [ ] More Mutiny roles: the Quartermaster (sees one traitor action per voyage), the Stowaway (wins if never accused)
 
 **Steam release**
-- [ ] Steam Remote Play Together support, so friends can join a local session online
-- [ ] Steamworks achievements and rich presence via GodotSteam
-- [ ] Steam Input glyphs and Steam Deck verification
-- [ ] Store page, trailer, and a demo for Steam Next Fest
+- [x] Steam Remote Play Together support, so friends can join a local session online
+- [x] Steamworks achievements and rich presence via GodotSteam
+- [x] Steam Deck readiness (controller-only play, fullscreen, low-end renderer)
+- [x] Store page kit: capsules, library art, screenshots, copy, trailer plan
+- [ ] Record the trailer and get Steam Deck Verified
+- [ ] A demo for Steam Next Fest
 
 ## License
 

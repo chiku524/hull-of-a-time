@@ -123,6 +123,12 @@ var goal := GOAL_DIST
 var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "fullscreen": false}
 var settings_open := false
 var settings_idx := 0
+var platform: Node
+## The game's display name. Change it in Project Settings > game/title.
+var game_title: String = ProjectSettings.get_setting("game/title", "Ship Happens")
+var toasts: Array = []
+var max_water := 0.0
+var achievements_open := false
 var menu_prev := Vector2.ZERO
 var view: Node
 var paused := false
@@ -184,6 +190,13 @@ func _ready() -> void:
 	view = preload("res://scripts/view.gd").new()
 	add_child(view)
 	view.setup(self)
+	platform = preload("res://scripts/platform.gd").new()
+	add_child(platform)
+	platform.achievement_unlocked.connect(_on_achievement)
+	Input.joy_connection_changed.connect(_on_joy_connection)
+	if platform.on_deck and not settings["fullscreen"]:
+		settings["fullscreen"] = true
+	platform.set_presence("#Status_Lobby")
 	_apply_settings()
 
 
@@ -280,6 +293,10 @@ func _move(id: String) -> Vector2:
 func _process(delta: float) -> void:
 	delta = min(delta, 0.05)
 	t += delta
+	for tt in toasts.duplicate():
+		tt["t"] += delta
+		if tt["t"] > 4.0:
+			toasts.erase(tt)
 	_poll_input()
 	if _sys_pressed("full"):
 		settings["fullscreen"] = not settings["fullscreen"]
@@ -372,6 +389,7 @@ func _update_end(_delta: float) -> void:
 
 func _go_lobby() -> void:
 	phase = Phase.LOBBY
+	platform.set_presence("#Status_Lobby")
 	paused = false
 	leaks.clear()
 	rocks.clear()
@@ -417,6 +435,9 @@ func _reset_stations() -> void:
 
 func start_game() -> void:
 	_reset_stations()
+	max_water = 0.0
+	if sailors.size() >= 8:
+		platform.unlock("FULL_CREW")
 	goal = DIFFICULTIES[difficulty]["goal"]
 	ship_y = 0.0
 	ship_vy = 0.0
@@ -491,7 +512,10 @@ func start_game() -> void:
 # ============================================================================
 
 func _update_voyage(delta: float) -> void:
+	if stats["time"] == 0.0:
+		platform.set_presence("#Status_Voyage", {"mode": "Mutiny" if mode == "mutiny" else "Chaos", "crew": str(_alive_count()), "route": ROUTES[route]["label"].capitalize()})
 	stats["time"] += delta
+	max_water = max(max_water, water)
 	_update_tips(delta)
 	_update_wind(delta)
 	_update_events(delta)
@@ -530,6 +554,8 @@ func _finish(title: String, sub: String) -> void:
 	end_title = title
 	end_sub = sub
 	phase = Phase.END
+	_award_achievements(title)
+	platform.set_presence("#Status_Docked")
 	_compute_awards()
 	sfx.play("bell", 0.0, 0.8 if title.begins_with("THE") or title.contains("SANK") else 1.2)
 	for k in stations:
@@ -731,6 +757,7 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 			if fire["size"] <= 0.0:
 				fires.erase(fire)
 				s.n_doused += 1
+				platform.add_stat("doused")
 				sfx.play("splash", -2.0, 1.5)
 				_float_text(fire["pos"], "DOUSED!", Color("8ecae6"))
 		elif leak != null:
@@ -739,6 +766,7 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 				leaks.erase(leak)
 				stats["patched"] += 1
 				s.n_patched += 1
+				platform.add_stat("patched")
 				sfx.play("patch")
 				_float_text(leak["pos"], "PATCHED!", Color("caffbf"))
 		else:
@@ -886,6 +914,7 @@ func _throw_overboard(target: Sailor) -> void:
 		_say("P%d walks the plank... and WAS A TRAITOR!" % (target.idx + 1))
 	else:
 		_say("P%d walks the plank... and was loyal. Oops." % (target.idx + 1))
+		platform.unlock("WRONG_PLANK")
 	var traitors_left := 0
 	var crew_left := 0
 	for s in sailors:
@@ -921,6 +950,7 @@ func _operate_station(s: Sailor, mv: Vector2, delta: float) -> void:
 				if st["charge"] >= 0.5:
 					if _fire_cannon(s.station):
 						s.n_hits += 1
+						platform.add_stat("tentacles")
 					_rumble(s.device, 0.3, 0.7, 0.25)
 				st["charge"] = 0.0
 
@@ -1093,6 +1123,7 @@ func _try_shoo(s: Sailor) -> bool:
 	if s.pos.distance_to(parrot["pos"]) < 55:
 		_parrot_leave()
 		_say("P%d shoos the parrot away!" % (s.idx + 1))
+		platform.unlock("PARROT_SHOO")
 		return true
 	return false
 
@@ -1266,6 +1297,9 @@ const SETTINGS_ITEMS := [
 	{"key": "shake", "label": "Screen shake"},
 	{"key": "fx", "label": "Film effects (grain, vignette, bloom)"},
 	{"key": "fullscreen", "label": "Fullscreen (F11)"},
+	{"key": "@invite", "label": "Invite friends (Steam Remote Play Together)"},
+	{"key": "@achievements", "label": "Achievements"},
+	{"key": "@quit", "label": "Quit to desktop"},
 ]
 
 
@@ -1308,8 +1342,16 @@ func _update_settings_menu() -> void:
 	if edge and step.y != 0:
 		settings_idx = wrapi(settings_idx + int(step.y), 0, SETTINGS_ITEMS.size())
 		sfx.play("patch", -12.0, 1.5)
-	if edge and step.x != 0:
-		var k: String = SETTINGS_ITEMS[settings_idx]["key"]
+	if achievements_open:
+		if edge and step != Vector2.ZERO or _any_pressed("act") or _sys_pressed("menu") or _sys_pressed("back") or _sys_pressed("start"):
+			achievements_open = false
+		return
+	var key: String = SETTINGS_ITEMS[settings_idx]["key"]
+	if key.begins_with("@"):
+		if (edge and step.x > 0) or _any_pressed("act"):
+			_settings_action(key)
+	elif edge and step.x != 0:
+		var k := key
 		if settings[k] is bool:
 			settings[k] = not settings[k]
 		else:
@@ -1430,3 +1472,62 @@ func _update_fires(delta: float) -> void:
 			var d: float = s.pos.distance_to(f["pos"])
 			if d < 14.0 * f["size"] and f["size"] > 0.6:
 				s.vel += (s.pos - f["pos"]).normalized() * 200.0
+
+
+func _any_pressed(button: String) -> bool:
+	for id in cur.keys():
+		if _pressed(id, button):
+			return true
+	return false
+
+
+func _settings_action(key: String) -> void:
+	match key:
+		"@invite":
+			if platform.invite_remote_play():
+				sfx.play("bell", -6.0, 1.2)
+			else:
+				_say("Remote Play Together needs the Steam version of the game.")
+		"@achievements":
+			achievements_open = true
+		"@quit":
+			if OS.has_feature("web"):
+				_say("Close the browser tab to quit.")
+			else:
+				_save_settings()
+				get_tree().quit()
+
+
+## Steam Deck / console etiquette: if a playing gamepad disconnects, pause.
+func _on_joy_connection(device: int, connected: bool) -> void:
+	if connected or phase != Phase.VOYAGE:
+		return
+	for s in sailors:
+		if s.alive and s.device == "pad%d" % device:
+			paused = true
+			_say("P%d's controller disconnected. Reconnect it, then press Start." % (s.idx + 1))
+			return
+
+
+func _on_achievement(_id: String, title: String) -> void:
+	toasts.append({"title": title, "t": 0.0})
+	sfx.play("bell", -4.0, 1.5)
+
+
+func _award_achievements(title: String) -> void:
+	if title.begins_with("LAND HO"):
+		platform.unlock("FIRST_PORT")
+		if difficulty == "hurricane":
+			platform.unlock("HURRICANE_PORT")
+		if route == "north":
+			platform.unlock("NORTH_PORT")
+		if max_water <= 20.0:
+			platform.unlock("WATERTIGHT")
+		if water > 90.0:
+			platform.unlock("CLOSE_CALL")
+	elif title.contains("SANK") or title.begins_with("THE SEA WINS"):
+		platform.unlock("FIRST_SINK")
+	if title == "MUTINY CRUSHED!":
+		platform.unlock("MUTINY_CRUSHED")
+	if mode == "mutiny" and (title.begins_with("THE TRAITORS") or title.begins_with("THE SEA WINS")):
+		platform.unlock("MUTINY_WON")

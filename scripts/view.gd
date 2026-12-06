@@ -746,6 +746,9 @@ func _paint_hud() -> void:
 	_paint_hud_main()
 	if g.settings_open:
 		_paint_settings()
+		if g.achievements_open:
+			_paint_achievements()
+	_paint_toasts()
 
 
 func _paint_hud_main() -> void:
@@ -901,7 +904,7 @@ func _paint_bar() -> void:
 	cv.draw_rect(Rect2(bx, 22, bw * prog, 8), Color("59cd90"))
 	_ball(Vector2(bx + bw * prog, 26), 8, Color("9a6a3a"), 3)
 	_txt("PORT", Vector2(bx + bw + 30, 32), 14, Color("59cd90"), 3)
-	_txt("SHIP HAPPENS", Vector2(105, 33), 18, Color("ffd166"), 4)
+	_txt(g.game_title.to_upper(), Vector2(105, 33), 18, Color("ffd166"), 4)
 	var mode_label: String = ("MUTINY" if g.mode == "mutiny" else "CHAOS CREW") + " · " + g.DIFFICULTIES[g.difficulty]["label"] + (" · NORTH" if g.route == "north" else "")
 	_txt(mode_label, Vector2(g.W - 95, 33), 12, Color("ff9f9f") if g.mode == "mutiny" else Color("8ecae6"), 3)
 	if g.water > 60.0 and g.phase == g.Phase.VOYAGE:
@@ -915,7 +918,7 @@ func _paint_bar() -> void:
 
 func _paint_lobby() -> void:
 	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0.02, 0.04, 0.07, 0.62))
-	_txt("SHIP HAPPENS", Vector2(g.W * 0.5, 110), 72, Color("ffd166"), 10)
+	_txt(g.game_title.to_upper(), Vector2(g.W * 0.5, 110), 72, Color("ffd166"), 10)
 	_txt("one rickety ship  ·  one station each  ·  nobody sees the whole picture", Vector2(g.W * 0.5, 150), 20, Color.WHITE, 4)
 	var chaos_col := Color("8ecae6") if g.mode == "chaos" else Color(1, 1, 1, 0.35)
 	var mut_col := Color("ff9f9f") if g.mode == "mutiny" else Color(1, 1, 1, 0.35)
@@ -1004,18 +1007,28 @@ func _paint_pause() -> void:
 
 func _paint_settings() -> void:
 	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0, 0, 0, 0.6))
-	var r := Rect2(g.W * 0.5 - 300, 170, 600, 380)
+	var r := Rect2(g.W * 0.5 - 300, 110, 600, 520)
 	cv.draw_rect(r, Color(0.03, 0.04, 0.06, 0.95))
 	_panel(r)
-	_txt("SETTINGS", Vector2(g.W * 0.5, 215), 34, Color("ffd166"), 6)
+	_txt("SETTINGS", Vector2(g.W * 0.5, 155), 34, Color("ffd166"), 6)
 	for i in g.SETTINGS_ITEMS.size():
 		var item: Dictionary = g.SETTINGS_ITEMS[i]
-		var y: float = 270.0 + i * 50.0
+		var y: float = 205.0 + i * 46.0
 		var sel: bool = i == g.settings_idx
 		if sel:
 			cv.draw_rect(Rect2(r.position.x + 16, y - 22, r.size.x - 32, 36), Color(1, 0.82, 0.4, 0.14))
 		var col := Color("ffd166") if sel else Color(1, 1, 1, 0.85)
 		cv.draw_string(font, Vector2(r.position.x + 36, y + 2), item["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+		if item["key"].begins_with("@"):
+			var extra := ""
+			if item["key"] == "@achievements":
+				extra = "%d / %d" % [g.platform.unlocked_count(), g.platform.ACHIEVEMENTS.size()]
+			elif item["key"] == "@invite":
+				extra = "open >" if g.platform.is_steam() else "Steam only"
+			else:
+				extra = ">"
+			_txt(extra, Vector2(r.end.x - 90, y + 2), 15, Color("8ecae6"), 0)
+			continue
 		var v = g.settings[item["key"]]
 		if v is bool:
 			_txt("< ON >" if v else "< OFF >", Vector2(r.end.x - 90, y + 2), 17, Color("59cd90") if v else Color("ff6b6b"), 0)
@@ -1023,7 +1036,7 @@ func _paint_settings() -> void:
 			for k in 10:
 				var bx: float = r.end.x - 190 + k * 18
 				cv.draw_rect(Rect2(bx, y - 10, 14, 14), Color("ffd166") if k < int(v) else Color(1, 1, 1, 0.15))
-	_txt("Up/Down: choose     Left/Right: change     [F3 / RB / ESC] close", Vector2(g.W * 0.5, 530), 13, Color(1, 1, 1, 0.6), 0)
+	_txt("Up/Down: choose     Left/Right: change     ACT: select     [F3 / RB / ESC] close", Vector2(g.W * 0.5, 610), 13, Color(1, 1, 1, 0.6), 0)
 
 
 # ============================================================================
@@ -1109,3 +1122,38 @@ func _paint_snow(blizzard: bool) -> void:
 		cv.draw_circle(Vector2(x, y), 1.2 + (i % 3) * 0.7, Color(1, 1, 1, 0.75 if blizzard else 0.55))
 	if blizzard:
 		cv.draw_rect(Rect2(-40, -40, g.W + 80, g.H + 80), Color(0.85, 0.9, 0.95, 0.12))
+
+
+func _paint_achievements() -> void:
+	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0.02, 0.03, 0.05, 0.96))
+	var ach: Dictionary = g.platform.ACHIEVEMENTS
+	_txt("ACHIEVEMENTS  %d / %d" % [g.platform.unlocked_count(), ach.size()], Vector2(g.W * 0.5, 70), 30, Color("ffd166"), 6)
+	var i := 0
+	for id in ach:
+		var a: Dictionary = ach[id]
+		var col := i % 2
+		var row := i / 2
+		var r := Rect2(100 + col * 550, 100 + row * 74, 530, 64)
+		var got: bool = g.platform.unlocked.has(id)
+		_panel(r, Color("c9a227") if got else Color(1, 1, 1, 0.25))
+		_ball(r.position + Vector2(34, 32), 20, Color("c9a227") if got else Color(0.3, 0.32, 0.35), 4)
+		var tcol := Color.WHITE if got else Color(1, 1, 1, 0.45)
+		cv.draw_string(font, r.position + Vector2(66, 28), a["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, tcol)
+		var desc: String = a["desc"]
+		if a.has("stat") and not got:
+			desc += "  (%d / %d)" % [g.platform.stats.get(a["stat"], 0), a["goal"]]
+		cv.draw_string(font, r.position + Vector2(66, 50), desc, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1, 0.65 if got else 0.4))
+		i += 1
+	_txt("Any button: back", Vector2(g.W * 0.5, g.H - 14), 13, Color(1, 1, 1, 0.6), 0)
+
+
+func _paint_toasts() -> void:
+	for i in g.toasts.size():
+		var tt: Dictionary = g.toasts[i]
+		var f: float = tt["t"]
+		var slide: float = clamp(f * 4.0, 0.0, 1.0) * clamp((4.0 - f) * 4.0, 0.0, 1.0)
+		var r := Rect2(g.W - 330 * slide, g.H - 90 - i * 70, 310, 60)
+		_panel(r)
+		_ball(r.position + Vector2(30, 30), 17, Color("c9a227"), 4)
+		cv.draw_string(font, r.position + Vector2(58, 24), "ACHIEVEMENT UNLOCKED", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("c9a227"))
+		cv.draw_string(font, r.position + Vector2(58, 46), tt["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)

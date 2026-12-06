@@ -107,3 +107,56 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  steam:
+    name: Upload to Steam (beta branch)
+    # Runs only on v* tags, and only once STEAM_APP_ID is set in the repo variables.
+    if: startsWith(github.ref, 'refs/tags/v') && vars.STEAM_APP_ID != ''
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Cache export templates
+        id: templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates
+          key: godot-templates-${{ env.GODOT_VERSION }}
+      - name: Install export templates
+        if: steps.templates.outputs.cache-hit != 'true'
+        run: |
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf templates templates.tpz
+      - name: Install GodotSteam and set App ID
+        run: |
+          tools/install_godotsteam.sh
+          sed -i "s/^app_id=.*/app_id=${{ vars.STEAM_APP_ID }}/" project.godot
+          grep -A1 '^\[steam\]' project.godot
+      - name: Export desktop builds
+        run: |
+          godot --headless --path . --import || true
+          mkdir -p build/windows build/linux build/macos
+          touch build/.gdignore
+          for preset in Windows Linux macOS; do
+            godot --headless --path . --export-release "$preset"
+          done
+          (cd build/macos && unzip -q ShipHappens.zip && rm ShipHappens.zip)
+      - uses: game-ci/steam-deploy@v3
+        with:
+          username: ${{ secrets.STEAM_USERNAME }}
+          configVdf: ${{ secrets.STEAM_CONFIG_VDF }}
+          appId: ${{ vars.STEAM_APP_ID }}
+          buildDescription: ${{ github.ref_name }}
+          rootPath: build
+          depot1Path: windows
+          depot2Path: linux
+          depot3Path: macos
+          releaseBranch: beta

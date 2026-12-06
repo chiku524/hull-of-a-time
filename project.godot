@@ -18,6 +18,14 @@ config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.02, 0.05, 0.09, 1)
 boot_splash/show_image=false
 
+[game]
+
+title="Ship Happens"
+
+[steam]
+
+app_id=480
+
 [display]
 
 window/size/viewport_width=1280
