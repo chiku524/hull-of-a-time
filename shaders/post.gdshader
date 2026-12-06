@@ -18,7 +18,7 @@ void fragment() {
 		blur += texture(screen_tex, uv + vec2(cos(a), sin(a)) * px * 6.0).rgb;
 	}
 	blur /= 8.0;
-	c += max(blur - 0.62, 0.0) * 0.7;
+	c += max(blur - 0.82, 0.0) * 0.5;
 	float l = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(c, c * vec3(0.9, 1.0, 1.07), 1.0 - l);
 	c = mix(c, c * vec3(1.07, 1.02, 0.93), l);

@@ -4,6 +4,8 @@ Everything needed to fill in **Steamworks > Store Presence**. To rename, change 
 
 ## Assets (all generated from real in-game renders)
 
+Screenshots are the real six-player split screen. Capsules and library art are shot with the game's photo mode (one wide camera on the same scene), since a split screen makes poor key art.
+
 | Steamworks slot | File | Size |
 |---|---|---|
 | Header capsule | `capsules/header_capsule_920x430.png` | 920x430 |
@@ -23,20 +25,20 @@ Mark screenshots 01 to 05 as suitable for all ages. Screenshot 06 shows the resu
 To regenerate after art changes:
 
 ```sh
-xvfb-run -s "-screen 0 3840x2160x24" godot --resolution 3840x2160 --path . --script res://tests/store_shots.gd -- out=steam/store/raw/clean hud=0
-xvfb-run -s "-screen 0 1920x1080x24" godot --resolution 1920x1080 --path . --script res://tests/store_shots.gd -- out=steam/store/raw/hud
+xvfb-run -s "-screen 0 3840x2160x24" godot --resolution 3840x2160 --fixed-fps 30 --path . --script res://tests/store_shots.gd -- out=steam/store/raw/clean hud=0
+xvfb-run -s "-screen 0 1920x1080x24" godot --resolution 1920x1080 --fixed-fps 30 --path . --script res://tests/store_shots.gd -- out=steam/store/raw/hud
 python3 tools/make_store_assets.py --title "Hull of a Time"
 ```
 
 ## Short description (max 300 characters)
 
-> One rickety ship. Up to eight friends on one couch. Everyone runs one station and only sees their own gauges, so the only way to stay afloat is to shout. Dodge rocks in the fog, blast the kraken, douse lightning fires, and find the traitor before they sink you.
+> One rickety ship. Up to eight friends in first-person split screen. Everyone runs one station and only sees through their own eyes, so the only way to stay afloat is to shout. Dodge rocks in the fog, blast the kraken, douse lightning fires, and find the traitor before they sink you.
 
 ## About this game
 
 > **Shout or sink.**
 >
-> Hull of a Time is a chaotic local party game for 1 to 8 players. Each sailor runs one job on a leaky ship: the helm, the lookout, the sails, two cannons and the bilge pump. Here's the catch: **every gauge is visible only to the sailor at that station.** The lookout can see the rocks but can't steer. The helmsman can steer but can't see. Only the sail handler can read the wind. Everyone else has to be told, loudly.
+> Hull of a Time is a chaotic first-person party game for 1 to 8 players on one screen. Everyone gets their own pane, their own pair of eyes on deck, and one job on a leaky ship: the helm, the lookout, the sails, two cannons and the bilge pump. Here's the catch: **every gauge is visible only to the sailor at that station.** The lookout, up in the crow's nest above the fog, can see the rocks but can't steer. The helmsman can steer but can't see past the sail. Only the sail handler can read the wind. Everyone else has to be told, loudly.
 >
 > **The sea fights back**
 > - Rocks and icebergs loom out of the fog and punch holes in the hull
@@ -49,7 +51,8 @@ python3 tools/make_store_assets.py --title "Hull of a Time"
 > One of your friends is secretly a traitor, jamming stations and drilling holes when nobody's looking. Accuse a suspect, and when the majority agrees, they walk the plank. Throw the wrong sailor overboard and you're one pair of hands short.
 >
 > **Features**
-> - 1 to 8 local players: keyboard (four layouts on one keyboard) and any mix of gamepads
+> - 1 to 8 local players in split screen: keyboard (four layouts on one keyboard) and any mix of gamepads
+> - A cartoon-realistic look: chunky, stripy sailors and a bubblegum kraken under real sun, shadows, fog and glittering water
 > - Play online with friends through **Steam Remote Play Together**
 > - Two routes (Home Waters, Frozen North) and three seas (Calm, Choppy, Hurricane)
 > - A two-minute training voyage for first-timers, plus button prompts that teach as you play
@@ -60,7 +63,7 @@ python3 tools/make_store_assets.py --title "Hull of a Time"
 
 ## Tags (Steamworks allows up to 20; most important first)
 
-Local Multiplayer, Party Game, Co-op, Local Co-Op, Social Deduction, Pirates, Naval, Funny, Chaotic, Couch Co-Op, Family Friendly, Casual, Top-Down, Atmospheric, Indie, Multiplayer, Action, PvP, Simulation, Cartoony
+Local Multiplayer, Party Game, Co-op, Local Co-Op, Social Deduction, Pirates, Naval, Funny, Chaotic, Couch Co-Op, Family Friendly, Casual, First-Person, Split Screen, Atmospheric, Indie, Multiplayer, Action, PvP, Cartoony
 
 ## Categories / features to tick
 
