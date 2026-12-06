@@ -199,7 +199,7 @@ func _paint_pane(p) -> void:
 	var k: float = clampf(r.size.x / 640.0, 0.62, 1.0)
 	cv.draw_rect(r, Color(s.color, 0.85), false, 2.0)
 	# Name plate.
-	var plate := "P%d" % (s.idx + 1)
+	var plate := "P%d %s" % [s.idx + 1, g.Crew.name_of(s.idx)]
 	if s.station != "":
 		plate += "  ·  " + g.STATION_INFO[s.station]["label"]
 	var pw := font.get_string_size(plate, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13 * k)).x + 16.0
@@ -452,9 +452,11 @@ func _paint_lobby() -> void:
 			_ball(c + Vector2(-34, -24), 13, s.color)
 			_ball(c + Vector2(-34, -28), 6, SKIN_TONES[i % SKIN_TONES.size()], 3)
 			_txt("P%d" % (i + 1), c + Vector2(14, -18), 20, Color.WHITE, 4)
-			var dl := _wrap(g._device_label(s.device).replace("  ", " · "), 128.0, 10)
-			for li in dl.size():
-				_txt(dl[li], c + Vector2(0, 6 + li * 13), 10, Color(1, 1, 1, 0.8), 2)
+			_txt(g.Crew.name_of(i), c + Vector2(0, 4), 12, s.color.lightened(0.45), 3)
+			_txt(g.Crew.CREW[i]["blurb"], c + Vector2(0, 17), 9, Color(1, 1, 1, 0.75), 2)
+			var dl := _wrap(g._device_label(s.device).replace("  ", " · "), 128.0, 9)
+			for li in mini(dl.size(), 2):
+				_txt(dl[li], c + Vector2(0, 31 + li * 11), 9, Color(1, 1, 1, 0.6), 2)
 		else:
 			_panel(rect, Color(1, 1, 1, 0.4))
 			cv.draw_rect(rect, Color(0.03, 0.05, 0.08, 0.35))

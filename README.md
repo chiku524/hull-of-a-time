@@ -112,7 +112,7 @@ Keys are bound by physical position, so the layouts work on AZERTY and other key
 
 ## Art direction: cartoon-realistic
 
-Stylized shapes, realistic light. The sailors are chunky, big-headed and stripy, the ship is a stubby tub with a patched sail, and the kraken is bubblegum pink. But everything is lit and shaded like the real thing: a low sun casting shadows across the planks, wet decks that shine, fresnel and glitter on the water, fog that genuinely hides the sea. **Every mesh, material and sound is generated in code**, with no models, textures or audio files, so the whole game is original.
+Stylized shapes, realistic light. The eight sailors are chunky, big-headed and each a character of their own, the ship is a stubby tub with a patched sail, and the kraken is bubblegum pink. But everything is lit and shaded like the real thing: a low sun casting shadows across the planks, wet decks that shine, fresnel and glitter on the water, fog that genuinely hides the sea. **Every mesh, material and sound is generated in code**, with no models, textures or audio files, so the whole game is original.
 
 | Piece | How it's made |
 |---|---|
@@ -121,11 +121,30 @@ Stylized shapes, realistic light. The sailors are chunky, big-headed and stripy,
 | **Deck and hull** (`shaders/wood3d.gdshader`) | Procedural planking in the ship's own space: per-plank tone, grain, seams, butt joints and nails, chipped teal paint, a gold rail, tar below the waterline, a wet sheen as the hull floods and frost in the north. |
 | **Sail** (`shaders/sail.gdshader`) | Striped, patched canvas that bellies when the trim matches the wind and flaps when it doesn't, with sunlight glowing through it. |
 | **Fog** | Depth fog per camera. On deck you see a ship's length; from the crow's nest you see three times as far. Kraken omens are drawn on a layer only the lookout's camera renders. |
-| **Ship, crew and creatures** (`scripts/world3d.gd`) | A lofted hull with a rounded prow, masts, shrouds, a crow's nest, cannons that kick back, a brass-hubbed wheel, a working pump lever, barrels and crates you have to walk around. Sailors with faces, bandanas, striped shirts and swinging limbs (you never see your own body, only your shadow). Faceted sea stacks and icebergs, a kraken that rears up before it slams, a tipsy parrot, geysering leaks, fires that light the deck, rain, snow and a lighthouse island that slides out of the fog at the end. |
+| **Ship, crew and creatures** (`scripts/world3d.gd`) | A lofted hull with a rounded prow, masts, shrouds, a crow's nest, cannons that kick back, a brass-hubbed wheel, a working pump lever, barrels and crates you have to walk around. Eight sailors with their own silhouettes and swinging limbs (you never see your own body, only your shadow). Faceted sea stacks and icebergs, a kraken that surfaces alongside to watch its tentacles work, blinking under the dinghy it wears as a hat, a tipsy parrot with a thimble of grog, geysering leaks, fires that light the deck, rain, snow and a lighthouse island that slides out of the fog at the end. |
 | **Grade** (`shaders/post.gdshader`) | Filmic tone mapping and glow in the 3D pass, then a light split-tone, storm desaturation, lightning flashes, a red danger pulse when the ship is nearly sunk, vignette and film grain. |
 | **Sound** (`scripts/sfx.gd`) | Every sound is synthesized at startup: cannon booms, hull crunches, splashes, pump squeaks, hammer taps, parrot squawks, rogue waves, thunder, the ship's bell and creaks, plus a looping sea ambience and storm wind. |
 
 ![Storm](docs/storm.png)
+
+### The crew
+
+Each player slot is its own character, built from primitives in `scripts/crew.gd` and tinted with that player's color. They have different heights, so they also see the deck from different eye levels. They line up and wave in the lobby.
+
+| Slot | Sailor | What you need to know |
+|---|---|---|
+| P1 | **Cap'n Bluster** | Self-appointed captain. Enormous tricorn, enormous moustache, modest competence. |
+| P2 | **Deep-Sea Dot** | Lives inside a brass diving helmet. Nobody has seen the face. Two eyes at the porthole is all you get. |
+| P3 | **Old Squall** | Sou'wester, oilskins, a beard with its own weather, and today's catch in the coat pocket. |
+| P4 | **Fern** | Ship's botanist. Wears a planter as a backpack and has a sprout growing out of the hat. |
+| P5 | **Granny Gale** | Tiny. Knitting needles through the bun, handbag on the arm. Shoves like anyone else. |
+| P6 | **Maestro Wheeze** | All leg, a floppy feathered hat, a cape and a concertina. One shanty, forty verses. |
+| P7 | **Definitely A Barrel** | A stowaway in a barrel, wearing the lid as a hat. Nobody has noticed. |
+| P8 | **Cookie** | The galley is wherever Cookie is standing. Never puts the spoon down. |
+
+![The crew](docs/crew_a.png)
+![More of the crew](docs/crew_b.png)
+![The kraken](docs/kraken.png)
 
 ## Running it
 
@@ -165,6 +184,7 @@ The simulation in `game.gd` never left the flat deck plan it was born on: positi
 project.godot        Godot 4.5 project (GL Compatibility renderer, runs on low-end PCs, Steam Deck and the web)
 scenes/main.tscn     Single scene; everything is built in code
 scripts/game.gd      Game logic on a flat deck plan: input, stations, hazards, mutiny rules, awards
+scripts/crew.gd      The eight sailors, one design per player slot
 scripts/world3d.gd   The 3D world: ship, sea, sky, crew, creatures, and the split-screen cameras
 scripts/view.gd      HUD: per-pane overlays, shared banners, menus, end screens
 scripts/sfx.gd       Procedural sound synthesis
@@ -173,6 +193,7 @@ tests/sim_test.gd    Headless bot playthrough
 scripts/tour.gd      Training voyage: the guided first-time tutorial
 scripts/platform.gd  Steam layer: achievements, stats, rich presence, Remote Play (works without Steam)
 tests/screenshots.gd Staged screenshots for this README
+tests/crew_shots.gd  Close-ups of the crew and the kraken
 tests/store_shots.gd Staged 1080p/4K shots for the Steam store
 tools/               Store asset generator, GodotSteam installer, SteamPipe upload script
 steam/               Store kit, achievement icons, SteamPipe scripts, rich presence tokens
@@ -205,6 +226,7 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 - [x] Headless bot test
 - [x] First person in split screen for up to 8, with a cartoon-realistic 3D art pass: shader sea and sky, procedural wood, sun shadows, fog
 - [x] Procedural sound effects and ambience, gamepad rumble
+- [x] Eight unique crew characters, a kraken with a face
 - [x] Pause, difficulty ramp, first-voyage tips, crew awards
 
 **Next**

@@ -13,6 +13,7 @@ extends Node
 enum Phase { LOBBY, REVEAL, VOYAGE, END }
 
 # --- Layout -----------------------------------------------------------------
+const Crew = preload("res://scripts/crew.gd")
 const W := 1280.0
 const H := 720.0
 const SHIP_CY := 380.0
@@ -460,9 +461,9 @@ func _reindex() -> void:
 ## Lines the crew up on deck: where they stand in the lobby and at cast-off.
 func _muster() -> void:
 	for s in sailors:
-		var col := s.idx % 4
-		var row := s.idx / 4
-		s.pos = Vector2(250 + col * 62, SHIP_CY - 34 + row * 68)
+		# One line along the port side, so the lobby camera gets its crew photo.
+		# P1 stands at the bow end so the line reads left to right from the camera.
+		s.pos = Vector2(458 - (s.idx - (sailors.size() - 1) * 0.5) * 56, SHIP_CY - 52)
 		s.yaw = 0.0
 		s.look_off = 0.0
 		s.pitch = 0.0

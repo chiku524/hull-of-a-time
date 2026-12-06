@@ -52,7 +52,7 @@ python3 tools/make_store_assets.py --title "Hull of a Time"
 >
 > **Features**
 > - 1 to 8 local players in split screen: keyboard (four layouts on one keyboard) and any mix of gamepads
-> - A cartoon-realistic look: chunky, stripy sailors and a bubblegum kraken under real sun, shadows, fog and glittering water
+> - A cartoon-realistic look: eight oddball sailors (a diving-helmet deckhand, a stowaway in a barrel, a granny with a handbag) and a bubblegum kraken in a stolen dinghy hat under real sun, shadows, fog and glittering water
 > - Play online with friends through **Steam Remote Play Together**
 > - Two routes (Home Waters, Frozen North) and three seas (Calm, Choppy, Hurricane)
 > - A two-minute training voyage for first-timers, plus button prompts that teach as you play

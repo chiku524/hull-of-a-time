@@ -14,6 +14,7 @@ const S := 0.025           # metres per deck unit
 const CX := 540.0          # deck-plan x that sits at the ship's middle
 const DECK_Y := 1.5        # deck height above the calm waterline
 const EYE := 1.55
+const Crew = preload("res://scripts/crew.gd")
 const RAIL_H := 0.95
 const NEST_Y := 7.2        # crow's nest floor above the deck
 const PROW_X := 1050.0     # deck-plan x of the very tip of the prow
@@ -55,6 +56,9 @@ var island: Node3D
 var beacon: Node3D
 var parrot_node: Node3D
 var parrot_label: Label3D
+var kraken_head: Node3D
+var kraken_rise := 0.0
+var kraken_side := 1.0
 
 var sailor_nodes := {}
 var rock_nodes := {}
@@ -831,6 +835,15 @@ func _build_extras() -> void:
 		pk.ball(0.016, Vector3(e * 0.085, 0.39, -0.105), mats["black"])
 	pk.box(Vector3(0.07, 0.02, 0.34), Vector3(0, 0.06, 0.2), mats["parrot_blue"], Basis(Vector3.RIGHT, 0.5))
 	pk.box(Vector3(0.04, 0.02, 0.3), Vector3(0, 0.07, 0.19), mats["parrot_red"], Basis(Vector3.RIGHT, 0.42))
+	# A drinker's details: a crest gone sideways, heavy eyelids, a thimble of grog.
+	var crest := _std(Color(1.0, 0.82, 0.2), 0.6)
+	for i in 3:
+		pk.capsule(0.022, 0.16, Vector3((i - 1) * 0.035 + 0.03, 0.49, -0.02 + i * 0.02), crest, Basis(Vector3.FORWARD, -0.5 - i * 0.25))
+	for e in [-1.0, 1.0]:
+		pk.ball(0.033, Vector3(e * 0.07, 0.402, -0.088), mats["parrot_red"], Vector3(1, 0.55, 1), Basis(Vector3.FORWARD, e * 0.35))
+	pk.cyl(0.045, 0.038, 0.08, Vector3(0.17, 0.12, -0.08), mats["wood_light"], Basis(Vector3.FORWARD, -0.5), 8)
+	pk.cyl(0.047, 0.047, 0.015, Vector3(0.19, 0.155, -0.08), mats["white"], Basis(Vector3.FORWARD, -0.5), 8)
+	pk.torus(0.018, 0.03, Vector3(0.21, 0.1, -0.08), mats["iron"], Basis(Vector3.RIGHT, PI * 0.5))
 	pk.commit(parrot_node)
 	for e in [-1.0, 1.0]:
 		var wing := Node3D.new()
@@ -845,6 +858,46 @@ func _build_extras() -> void:
 	parrot_label.position = Vector3(0, 0.85, 0)
 	parrot_node.add_child(parrot_label)
 	parrot_node.visible = false
+
+	# The kraken itself: surfaces alongside to watch its own handiwork. It is
+	# wearing, as a hat, a dinghy it sank earlier.
+	kraken_head = Node3D.new()
+	ship.add_child(kraken_head)
+	var kk := Kit.new()
+	var iris := _std(Color(1.0, 0.8, 0.2), 0.25)
+	iris.emission_enabled = true
+	iris.emission = Color(1.0, 0.7, 0.1)
+	iris.emission_energy_multiplier = 0.35
+	kk.ball(1.0, Vector3(0, 1.5, 0.9), mats["kraken"], Vector3(2.3, 3.0, 2.6), Basis(Vector3.RIGHT, -0.3))
+	kk.ball(1.0, Vector3(0, 0.0, 0.0), mats["kraken"], Vector3(2.5, 1.9, 2.2))
+	for sp in [Vector3(-1.2, 2.6, -0.6), Vector3(0.9, 3.2, -0.3), Vector3(1.6, 1.9, -0.5), Vector3(-0.3, 3.7, 0.2), Vector3(-1.7, 1.6, 0.1)]:
+		kk.ball(0.3, sp, mats["sucker"], Vector3(1, 1, 0.35), Basis(Vector3.RIGHT, -0.3))
+	for e in [-1.0, 1.0]:
+		kk.ball(0.7, Vector3(e * 1.0, 0.75, -1.55), iris)
+		kk.box(Vector3(0.75, 0.2, 0.2), Vector3(e * 1.0, 0.72, -2.14), mats["black"])
+		kk.ball(0.1, Vector3(e * 1.0 - 0.22, 1.0, -2.14), mats["white"])
+		# Siphon cheeks and a small worried mouth.
+		kk.cyl(0.26, 0.36, 0.5, Vector3(e * 2.2, -0.1, -0.5), mats["sucker"], Basis(Vector3.FORWARD, e * 1.2), 10)
+	kk.torus(0.16, 0.3, Vector3(0, -0.35, -2.1), mats["sucker"], Basis(Vector3.RIGHT, PI * 0.5))
+	# The hat.
+	var hat_b := Basis(Vector3.FORWARD, 0.22) * Basis(Vector3.UP, 0.5)
+	var hat_at := Vector3(0.2, 4.55, 0.7)
+	kk.ball(1.0, hat_at, mats["wood"], Vector3(1.5, 0.5, 0.7), hat_b)
+	kk.ball(1.0, hat_at + hat_b * Vector3(0, 0.2, 0), mats["wood_dark"], Vector3(1.3, 0.34, 0.55), hat_b)
+	kk.box(Vector3(0.12, 0.08, 1.2), hat_at + hat_b * Vector3(0.2, 0.42, 0), mats["wood_light"], hat_b)
+	kk.rod(hat_at + hat_b * Vector3(-0.3, 0.3, 0), hat_at + hat_b * Vector3(-0.3, 1.9, 0), 0.05, mats["wood_light"])
+	kk.box(Vector3(0.6, 0.4, 0.03), hat_at + hat_b * Vector3(0.02, 1.65, 0), mats["cloth_red"], hat_b)
+	kk.rod(hat_at + hat_b * Vector3(1.0, 0.3, 0.5), hat_at + hat_b * Vector3(2.2, -0.5, 0.9), 0.05, mats["wood_light"])
+	kk.commit(kraken_head)
+	for e in [-1.0, 1.0]:
+		var lid := Node3D.new()
+		lid.name = "LidL" if e < 0 else "LidR"
+		lid.position = Vector3(e * 1.0, 0.75, -1.55)
+		kraken_head.add_child(lid)
+		var lkit := Kit.new()
+		lkit.ball(0.78, Vector3(0, 0.6, 0.1), mats["kraken"], Vector3(1, 0.5, 1), Basis(Vector3.FORWARD, e * 0.3))
+		lkit.commit(lid)
+	kraken_head.visible = false
 
 
 ## A chunky faceted boulder (or iceberg): a sphere pushed around by noise, then
@@ -989,7 +1042,7 @@ func _aim_sailor_cam(p: Pane, s, xf: Transform3D, delta: float) -> void:
 		p.cam.global_transform = Transform3D(Basis.IDENTITY, from).looking_at(Vector3(0, DECK_Y + 2.5, 0), Vector3.UP)
 		p.fresh = true
 		return
-	var target := to3(s.pos, EYE + sin(s.bob * 11.0) * 0.035 * s.walk)
+	var target := to3(s.pos, eye_of(s.idx) + sin(s.bob * 11.0) * 0.035 * s.walk)
 	var tilt := 0.0
 	if s.station == "lookout":
 		mask |= LAYER_LOOKOUT
@@ -1017,8 +1070,10 @@ func _aim_cinematic(p: Pane, _delta: float) -> void:
 	var from := Vector3(sin(a) * 19.0, 6.5 + sin(g.t * 0.2) * 1.0, cos(a) * 25.0)
 	var at := Vector3(0, DECK_Y + 2.6, 0)
 	if g.phase == g.Phase.LOBBY:
-		from = Vector3(-21.0 + sin(a) * 5.0, 9.5, -24.0 + cos(a) * 4.0)
-		at = Vector3(0, DECK_Y + 4.2, 1.0)
+		# Crew photo: the camera drifts along the mustered line-up.
+		var drift: float = sin(g.t * 0.16) * 2.2
+		from = Vector3(-11.5, DECK_Y + 3.3, 2.05 + drift)
+		at = Vector3(-1.3, DECK_Y + 1.5, 2.05 + drift * 0.55)
 	if cinema and cinema_from != null:
 		from = cinema_from
 		at = cinema_at
@@ -1171,59 +1226,20 @@ func _update_stations() -> void:
 
 # --- Sailors ---------------------------------------------------------------
 
+func new_kit():
+	return Kit.new()
+
+
 func _make_sailor(idx: int) -> Node3D:
-	var root := Node3D.new()
-	var col: Color = g.PLAYER_COLORS[idx]
-	var shirt := _std(col.lerp(Color(0.5, 0.5, 0.5), 0.12), 0.78)
-	var band := _std(col.darkened(0.22), 0.8)
-	var skin := _std(SKIN_TONES[idx % SKIN_TONES.size()], 0.6)
-	var hair := _std(Color("2b1d14").lerp(Color("8a5a2a"), float(idx % 3) / 2.0), 0.85)
-	var k := Kit.new()
-	# Big head, barrel chest, short legs: friendly cartoon proportions.
-	k.capsule(0.29, 0.78, Vector3(0, 0.98, 0), shirt)
-	for i in 3:
-		k.cyl(0.293, 0.293, 0.055, Vector3(0, 0.82 + i * 0.17, 0), mats["white"], Basis.IDENTITY, 14)
-	k.cyl(0.3, 0.3, 0.09, Vector3(0, 0.66, 0), mats["boot"], Basis.IDENTITY, 14)
-	k.box(Vector3(0.1, 0.11, 0.04), Vector3(0, 0.66, -0.29), mats["brass"])
-	k.ball(0.27, Vector3(0, 1.57, 0), skin)
-	k.ball(0.275, Vector3(0, 1.63, 0.03), band, Vector3(1.03, 0.8, 1.03))
-	k.ball(0.08, Vector3(0.1, 1.6, 0.3), band)
-	k.box(Vector3(0.06, 0.2, 0.03), Vector3(0.13, 1.48, 0.33), band, Basis(Vector3.RIGHT, 0.4))
-	k.ball(0.2, Vector3(0, 1.5, 0.11), hair, Vector3(1.15, 0.9, 0.9))
-	k.ball(0.05, Vector3(0, 1.52, -0.27), skin)
-	for e in [-1.0, 1.0]:
-		k.ball(0.062, Vector3(e * 0.1, 1.6, -0.22), mats["white"])
-		k.ball(0.032, Vector3(e * 0.1, 1.6, -0.275), mats["black"])
-		k.box(Vector3(0.1, 0.022, 0.03), Vector3(e * 0.1, 1.69, -0.24), hair, Basis(Vector3.FORWARD, e * 0.25))
-	k.box(Vector3(0.12, 0.025, 0.03), Vector3(0, 1.43, -0.25), mats["boot"])
-	k.commit(root)
-	for e in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.name = "ArmL" if e < 0 else "ArmR"
-		arm.position = Vector3(e * 0.36, 1.25, 0)
-		root.add_child(arm)
-		var ak := Kit.new()
-		ak.capsule(0.09, 0.56, Vector3(0, -0.24, 0), shirt)
-		ak.ball(0.095, Vector3(0, -0.56, 0), skin)
-		ak.commit(arm)
-		var leg := Node3D.new()
-		leg.name = "LegL" if e < 0 else "LegR"
-		leg.position = Vector3(e * 0.14, 0.62, 0)
-		root.add_child(leg)
-		var lk := Kit.new()
-		lk.capsule(0.115, 0.6, Vector3(0, -0.3, 0), mats["pants"])
-		lk.box(Vector3(0.2, 0.15, 0.32), Vector3(0, -0.55, -0.05), mats["boot"])
-		lk.commit(leg)
-	var tag := _label("P%d" % (idx + 1), 40, col)
-	tag.name = "Tag"
-	tag.position = Vector3(0, 2.1, 0)
-	root.add_child(tag)
-	var note := _label("", 32, Color("ff6b6b"))
-	note.name = "Note"
-	note.position = Vector3(0, 2.38, 0)
-	root.add_child(note)
+	var root: Node3D = Crew.build(self, idx)
 	_set_layers(root, LAYER_BODY0 << idx)
 	return root
+
+
+func eye_of(idx: int) -> float:
+	if sailor_nodes.has(idx):
+		return sailor_nodes[idx].get_meta("eye", EYE)
+	return EYE
 
 
 func _set_layers(n: Node, mask: int) -> void:
@@ -1253,6 +1269,8 @@ func _update_sailors(_delta: float) -> void:
 			lean = 0.5
 		n.position = p
 		n.rotation = Vector3(lean, -(s.yaw + s.look_off * 0.6), 0)
+		if g.phase == g.Phase.LOBBY:
+			n.rotation.y = PI * 0.5 + sin(g.t * 0.8 + s.idx * 2.1) * 0.18
 		var swing: float = sin(s.bob * 11.0) * 0.8 * s.walk
 		var arm_l: Node3D = n.get_node("ArmL")
 		var arm_r: Node3D = n.get_node("ArmR")
@@ -1266,6 +1284,12 @@ func _update_sailors(_delta: float) -> void:
 		elif s.act_hold > 0.1:
 			arm_l.rotation = Vector3(0.9 + sin(g.t * 16.0) * 0.3, 0, 0.3)
 			arm_r.rotation = Vector3(0.9 - sin(g.t * 16.0) * 0.3, 0, -0.3)
+		elif g.phase == g.Phase.LOBBY:
+			# Mustered on deck: everyone waves at whoever is holding the camera.
+			var wv: float = g.t * 5.0 + s.idx * 1.7
+			arm_l.rotation = Vector3(0, 0, -0.12 - 0.05 * sin(wv * 0.4))
+			arm_r.rotation = Vector3(0, 0, 2.45 + sin(wv) * 0.35)
+			n.position.y += absf(sin(g.t * 3.0 + s.idx * 0.9)) * 0.05
 		else:
 			arm_l.rotation = Vector3(-swing, 0, -0.12)
 			arm_r.rotation = Vector3(swing, 0, 0.12)
@@ -1282,7 +1306,7 @@ func _update_sailors(_delta: float) -> void:
 			text = "* * *"
 		note.text = text
 		note.visible = text != ""
-		n.get_node("Tag").visible = g.phase != g.Phase.REVEAL
+		n.get_node("Tag").visible = g.phase != g.Phase.REVEAL and g.phase != g.Phase.LOBBY
 
 
 func _update_parrot() -> void:
@@ -1296,6 +1320,8 @@ func _update_parrot() -> void:
 	var face_yaw := 0.0
 	if perched and g.parrot["target"] < g.sailors.size():
 		var tgt = g.sailors[g.parrot["target"]]
+		if sailor_nodes.has(tgt.idx):
+			h = sailor_nodes[tgt.idx].get_meta("top", 1.84) + 0.02
 		pp = tgt.pos
 		face_yaw = -(tgt.yaw + tgt.look_off * 0.6) + sin(g.t * 2.0) * 0.5
 		if tgt.station == "lookout":
@@ -1473,7 +1499,7 @@ func _update_fire(fire: Dictionary, n: Node3D) -> void:
 	n.get_node("Smoke").scale = Vector3.ONE * (0.4 + sz * 0.7)
 
 
-const TENTACLE_SEGS := 20
+const TENTACLE_SEGS := 34
 
 func _make_tentacle(_tn: Dictionary) -> Node3D:
 	var n := Node3D.new()
@@ -1492,7 +1518,7 @@ func _make_tentacle(_tn: Dictionary) -> Node3D:
 		seg.mesh = sm
 		seg.material_override = mats["kraken"]
 		n.add_child(seg)
-		if i % 2 == 1:
+		if i % 3 == 1:
 			var su := MeshInstance3D.new()
 			su.mesh = small
 			su.material_override = mats["sucker"]
@@ -1654,8 +1680,33 @@ func _update_effect(e: Dictionary, n: Node) -> void:
 			(n.get_node("Light") as OmniLight3D).light_energy = maxf(0.0, 1.0 - f * 5.0) * 8.0
 
 
+func _update_kraken_head(voyage: bool) -> void:
+	var up: bool = voyage and not g.tentacles.is_empty()
+	var dt: float = get_process_delta_time()
+	if up and kraken_rise < 0.02:
+		var bal := 0.0
+		for tn in g.tentacles:
+			bal += tn["side"]
+		kraken_side = 1.0 if bal >= 0.0 else -1.0
+	kraken_rise = move_toward(kraken_rise, 1.0 if up else 0.0, dt * (0.45 if up else 0.8))
+	kraken_head.visible = kraken_rise > 0.01
+	if not kraken_head.visible:
+		return
+	var ease_r: float = kraken_rise * kraken_rise * (3.0 - 2.0 * kraken_rise)
+	var half: float = g.HULL_HALF * S
+	kraken_head.position = Vector3(kraken_side * (half + 8.5), -6.2 + ease_r * 7.1 + sin(g.t * 1.1) * 0.25 - ship.position.y, -3.0)
+	kraken_head.rotation = Vector3(sin(g.t * 0.7) * 0.06, kraken_side * PI * 0.5 + sin(g.t * 0.5) * 0.12, sin(g.t * 0.9) * 0.05)
+	# A slow, unbothered blink every few seconds.
+	var bl: float = clampf(1.0 - absf(fmod(g.t, 3.7) - 0.15) / 0.15, 0.0, 1.0)
+	for nm in ["LidL", "LidR"]:
+		var lid: Node3D = kraken_head.get_node(nm)
+		lid.position.y = 0.75 - bl * 0.6
+		lid.scale.y = 1.0 + bl * 0.5
+
+
 func _update_extras(voyage: bool) -> void:
 	kraken_omen.visible = voyage and g.event == "kraken" and g.kraken_warn > 0
+	_update_kraken_head(voyage)
 	# Port slides out of the fog over the last stretch of the voyage.
 	var left: float = g.goal - g.distance
 	var arrived: bool = g.phase == g.Phase.END and g.end_title.begins_with("LAND HO")
