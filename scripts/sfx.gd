@@ -1,5 +1,5 @@
 extends Node
-## Procedural sound for Ship Happens. Every effect is synthesized at startup
+## Procedural sound for Hull of a Time. Every effect is synthesized at startup
 ## into an AudioStreamWAV, so the game ships with no audio files at all.
 
 const RATE := 22050

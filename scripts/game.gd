@@ -1,5 +1,5 @@
 extends Node2D
-## Ship Happens: prototype of the "Chaos Crew" core loop plus "Mutiny Mode".
+## Hull of a Time: prototype of the "Chaos Crew" core loop plus "Mutiny Mode".
 ##
 ## Everything (ship, sea, sailors, kraken, parrot) is drawn procedurally in
 ## _draw(), so the prototype ships with zero external art assets.
@@ -125,7 +125,7 @@ var settings_open := false
 var settings_idx := 0
 var platform: Node
 ## The game's display name. Change it in Project Settings > game/title.
-var game_title: String = ProjectSettings.get_setting("game/title", "Ship Happens")
+var game_title: String = ProjectSettings.get_setting("game/title", "Hull of a Time")
 var toasts: Array = []
 var max_water := 0.0
 var achievements_open := false

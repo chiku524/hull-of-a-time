@@ -4,9 +4,8 @@ Steps marked **YOU** need your own Steamworks account, money, or legal identity,
 
 ## 0. Name (before anything public)
 
-- [ ] **YOU:** pick the final name. Steam already has a game called "Ship Happens" (Daygames, 2019). Check the candidate on the Steam store, itch.io and a trademark search.
-- [ ] Set `game/title` in Project Settings, then regenerate art: `python3 tools/make_store_assets.py --title "New Name"`.
-- [ ] Search-replace the old title in `README.md` and `steam/store/store_page.md`.
+- [x] Name picked: **Hull of a Time**. In December 2026 there was no game with that name on Steam or itch.io. Run a trademark search before you pay for anything public.
+- [ ] To rename later: set `game/title` in Project Settings, run `python3 tools/make_store_assets.py --title "New Name"`, and search-replace the old title across the repo.
 
 ## 1. Steamworks account (about 1 to 3 days)
 
@@ -28,8 +27,8 @@ Steps marked **YOU** need your own Steamworks account, money, or legal identity,
 - [ ] **Rich presence:** upload [`steam/rich_presence/english.vdf`](steam/rich_presence/english.vdf) (Community > Rich Presence Localization).
 - [ ] **Remote Play Together:** tick it under App Admin > Remote Play. Guests join as extra controllers; with Valve's "allow keyboard" option they can use the keyboard too.
 - [ ] **Steam Input:** set the default controller configuration to "Gamepad" (the game uses standard Xbox-style buttons).
-- [ ] **Launch options:** Windows `ShipHappens.exe`; Linux `ShipHappens.x86_64` using the Steam Linux Runtime 3.0 (sniper); macOS `Ship Happens.app`.
-- [ ] **Cloud saves (optional):** Steam Auto-Cloud with root `WinAppDataRoaming` / `MacAppSupport` / `LinuxXdgDataHome`, path `Godot/app_userdata/Ship Happens`, pattern `*.cfg`.
+- [ ] **Launch options:** Windows `HullOfATime.exe`; Linux `HullOfATime.x86_64` using the Steam Linux Runtime 3.0 (sniper); macOS `Hull of a Time.app`.
+- [ ] **Cloud saves (optional):** Steam Auto-Cloud with root `WinAppDataRoaming` / `MacAppSupport` / `LinuxXdgDataHome`, path `Godot/app_userdata/Hull of a Time`, pattern `*.cfg`.
 
 ## 4. Store page (submit at least 7 business days before you want it live)
 

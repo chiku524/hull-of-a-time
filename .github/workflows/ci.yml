@@ -71,13 +71,13 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          (cd build/windows && zip -qr ../../dist/ShipHappens-windows.zip .)
-          (cd build/linux && zip -qr ../../dist/ShipHappens-linux.zip .)
-          cp build/macos/ShipHappens.zip dist/ShipHappens-macos.zip
-          (cd build/web && zip -qr ../../dist/ShipHappens-web.zip .)
+          (cd build/windows && zip -qr ../../dist/HullOfATime-windows.zip .)
+          (cd build/linux && zip -qr ../../dist/HullOfATime-linux.zip .)
+          cp build/macos/HullOfATime.zip dist/HullOfATime-macos.zip
+          (cd build/web && zip -qr ../../dist/HullOfATime-web.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: ShipHappens-builds
+          name: HullOfATime-builds
           path: dist/
       - name: Upload web build for Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -148,7 +148,7 @@ jobs:
           for preset in Windows Linux macOS; do
             godot --headless --path . --export-release "$preset"
           done
-          (cd build/macos && unzip -q ShipHappens.zip && rm ShipHappens.zip)
+          (cd build/macos && unzip -q HullOfATime.zip && rm HullOfATime.zip)
       - uses: game-ci/steam-deploy@v3
         with:
           username: ${{ secrets.STEAM_USERNAME }}

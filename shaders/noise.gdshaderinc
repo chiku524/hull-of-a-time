@@ -1,4 +1,4 @@
-// Shared value-noise helpers for Ship Happens shaders.
+// Shared value-noise helpers for Hull of a Time shaders.
 float sh_hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
 	p += dot(p, p + 45.32);

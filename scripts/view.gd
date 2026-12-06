@@ -1,5 +1,5 @@
 extends Node
-## All rendering for Ship Happens. The game logic lives in game.gd; this file
+## All rendering for Hull of a Time. The game logic lives in game.gd; this file
 ## builds the layered scene (ocean shader, planked hull, world layers, fog,
 ## post-process grade, HUD) and paints everything procedurally.
 ##
@@ -934,7 +934,7 @@ func _paint_lobby() -> void:
 	for i in 8:
 		var col := i % 4
 		var row := i / 4
-		var c := Vector2(g.W * 0.5 - 330 + col * 220, 330 + row * 130)
+		var c := Vector2(g.W * 0.5 - 330 + col * 220, 360 + row * 125)
 		var rect := Rect2(c - Vector2(100, 45), Vector2(200, 100))
 		if i < g.sailors.size():
 			var s = g.sailors[i]

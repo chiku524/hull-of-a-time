@@ -1,8 +1,8 @@
-# Ship Happens
+# Hull of a Time
 
 **One rickety ship. Two to eight sailors. One station each. Nobody sees the whole picture.**
 
-Ship Happens is a local couch party game about a crew that can only survive by yelling at each other. Every player runs one job on a leaky, overloaded ship, and every job only shows the information *that* job needs. The lookout can see the rocks but can't steer. The helmsman can steer but can't see. The sail handler is the only one who can read the wind. Storms, a grumpy kraken and one very drunk parrot do the rest.
+Hull of a Time is a local couch party game about a crew that can only survive by yelling at each other. Every player runs one job on a leaky, overloaded ship, and every job only shows the information *that* job needs. The lookout can see the rocks but can't steer. The helmsman can steer but can't see. The sail handler is the only one who can read the wind. Storms, a grumpy kraken and one very drunk parrot do the rest.
 
 Turn on **Mutiny Mode** and one of your friends is secretly trying to sink the ship.
 
@@ -16,7 +16,7 @@ Turn on **Mutiny Mode** and one of your friends is secretly trying to sink the s
 
 ## The pitch
 
-Most co-op party games give everyone the same screen of information and test how fast you can react. Ship Happens splits the information instead. The game is played as much out loud as on the controller:
+Most co-op party games give everyone the same screen of information and test how fast you can react. Hull of a Time splits the information instead. The game is played as much out loud as on the controller:
 
 > "ROCK, HIGH, TWENTY METRES!" "WHICH WAY IS HIGH?" "THE PARROT IS ON MY HEAD, I CAN'T STEER STRAIGHT!" "WHO IS DRILLING HOLES IN THE DECK?!"
 

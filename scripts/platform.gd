@@ -1,5 +1,5 @@
 extends Node
-## Steam layer for Ship Happens.
+## Steam layer for Hull of a Time.
 ##
 ## Uses GodotSteam (GDExtension, https://godotsteam.com) when the addon is
 ## installed in addons/godotsteam AND the Steam client is running. Otherwise

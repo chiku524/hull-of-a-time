@@ -6,7 +6,7 @@ Inputs are real in-game renders made by tests/store_shots.gd:
   steam/store/raw/hud/*.png    (1920x1080, HUD)     -> store screenshots
 
 Usage:
-  python3 tools/make_store_assets.py --title "Ship Happens"
+  python3 tools/make_store_assets.py --title "Hull of a Time"
 
 Re-run with a new --title whenever the name changes; every asset is rebuilt.
 Fonts: Inter Display Black (SIL Open Font License) if installed, else DejaVu Sans Bold.
@@ -157,7 +157,7 @@ def achievement_icons():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--title", default="Ship Happens")
+    ap.add_argument("--title", default="Hull of a Time")
     args = ap.parse_args()
 
     key = Image.open(os.path.join(RAW, "clean", "01_kraken.png")).convert("RGB")

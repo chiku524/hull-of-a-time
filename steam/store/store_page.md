@@ -1,6 +1,6 @@
 # Store page kit
 
-Everything needed to fill in **Steamworks > Store Presence**. The title is a placeholder until the final name is chosen: change `game/title` in Project Settings, re-run `tools/make_store_assets.py --title "New Name"`, and search-replace "Ship Happens" below.
+Everything needed to fill in **Steamworks > Store Presence**. To rename, change `game/title` in Project Settings, re-run `tools/make_store_assets.py --title "New Name"`, and search-replace "Hull of a Time" below.
 
 ## Assets (all generated from real in-game renders)
 
@@ -25,7 +25,7 @@ To regenerate after art changes:
 ```sh
 xvfb-run -s "-screen 0 3840x2160x24" godot --resolution 3840x2160 --path . --script res://tests/store_shots.gd -- out=steam/store/raw/clean hud=0
 xvfb-run -s "-screen 0 1920x1080x24" godot --resolution 1920x1080 --path . --script res://tests/store_shots.gd -- out=steam/store/raw/hud
-python3 tools/make_store_assets.py --title "Ship Happens"
+python3 tools/make_store_assets.py --title "Hull of a Time"
 ```
 
 ## Short description (max 300 characters)
@@ -36,7 +36,7 @@ python3 tools/make_store_assets.py --title "Ship Happens"
 
 > **Shout or sink.**
 >
-> Ship Happens is a chaotic local party game for 1 to 8 players. Each sailor runs one job on a leaky ship: the helm, the lookout, the sails, two cannons and the bilge pump. Here's the catch: **every gauge is visible only to the sailor at that station.** The lookout can see the rocks but can't steer. The helmsman can steer but can't see. Only the sail handler can read the wind. Everyone else has to be told, loudly.
+> Hull of a Time is a chaotic local party game for 1 to 8 players. Each sailor runs one job on a leaky ship: the helm, the lookout, the sails, two cannons and the bilge pump. Here's the catch: **every gauge is visible only to the sailor at that station.** The lookout can see the rocks but can't steer. The helmsman can steer but can't see. Only the sail handler can read the wind. Everyone else has to be told, loudly.
 >
 > **The sea fights back**
 > - Rocks and icebergs loom out of the fog and punch holes in the hull
