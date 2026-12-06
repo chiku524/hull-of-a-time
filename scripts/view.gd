@@ -761,6 +761,8 @@ func _paint_hud_main() -> void:
 	_paint_station_panels(off)
 	_paint_fog_info()
 	_paint_bar()
+	if g.touring and g.phase == g.Phase.VOYAGE:
+		_paint_tour(off)
 	if g.phase == g.Phase.REVEAL:
 		_paint_reveal()
 	elif g.phase == g.Phase.END:
@@ -947,9 +949,12 @@ func _paint_lobby() -> void:
 		else:
 			_panel(rect, Color(1, 1, 1, 0.4))
 			_txt("press ACT to join", c + Vector2(0, 6), 14, Color(1, 1, 1, 0.45), 0)
-	var start_msg := "[SPACE / Start] set sail" if g.sailors.size() > 0 else "Join with: E (WASD)  ·  O (IJKL)  ·  . (Arrows)  ·  Numpad 9  ·  gamepad A"
+	var start_msg := ("[SPACE / Start] set sail" if g.settings["tour_done"] else "[SPACE / Start] training voyage (first time aboard)") if g.sailors.size() > 0 else "Join with: E (WASD)  ·  O (IJKL)  ·  . (Arrows)  ·  Numpad 9  ·  gamepad A"
 	_txt(start_msg, Vector2(g.W * 0.5, 620), 20, Color("ffd166") if g.sailors.size() > 0 else Color.WHITE, 5)
-	_txt("SPECIAL (Q / U / / / Numpad 7 / pad B) leaves the lobby", Vector2(g.W * 0.5, 650), 12, Color(1, 1, 1, 0.5), 3)
+	var sub := "SPECIAL (Q / U / / / Numpad 7 / pad B) leaves the lobby"
+	if g.sailors.size() > 0:
+		sub = ("Replay the training voyage any time from settings (F3 / RB)." if g.settings["tour_done"] else "A two-minute guided tour of the ship. You can skip it from the pause menu.") + "      " + sub
+	_txt(sub, Vector2(g.W * 0.5, 650), 12, Color(1, 1, 1, 0.5), 3)
 	if g.banner_time > 0:
 		_txt(g.banner, Vector2(g.W * 0.5, 690), 16, Color("ff9f9f"), 4)
 
@@ -985,7 +990,8 @@ func _paint_end() -> void:
 	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0, 0, 0, 0.62))
 	_txt(g.end_title, Vector2(g.W * 0.5, 210), 54, Color("ffd166"), 10)
 	_txt(g.end_sub, Vector2(g.W * 0.5, 262), 20, Color.WHITE, 5)
-	_txt("Leaks patched: %d   Rocks hit: %d   Cannon shots: %d   Overboard: %d" % [g.stats.get("patched", 0), g.stats.get("rocks_hit", 0), g.stats.get("shots", 0), g.stats.get("overboard", 0)], Vector2(g.W * 0.5, 300), 15, Color(1, 1, 1, 0.75), 4)
+	if g.end_title != "TRAINING COMPLETE!":
+		_txt("Leaks patched: %d   Rocks hit: %d   Cannon shots: %d   Overboard: %d" % [g.stats.get("patched", 0), g.stats.get("rocks_hit", 0), g.stats.get("shots", 0), g.stats.get("overboard", 0)], Vector2(g.W * 0.5, 300), 15, Color(1, 1, 1, 0.75), 4)
 	var awards: Array = g.awards
 	if not awards.is_empty():
 		_txt("CREW AWARDS", Vector2(g.W * 0.5, 360), 22, Color("c9a227"), 5)
@@ -996,13 +1002,63 @@ func _paint_end() -> void:
 			_ball(Vector2(g.W * 0.5 - 272, y - 4), 11, a["color"], 3)
 			_txt("%s  ·  P%d" % [a["title"], a["who"] + 1], Vector2(g.W * 0.5 - 40, y - 4), 17, a["color"].lightened(0.3), 3)
 			_txt(a["why"], Vector2(g.W * 0.5 + 170, y - 4), 13, Color(1, 1, 1, 0.75), 0)
-	_txt("[SPACE / Start] sail again      [TAB / Select / ESC] back to the docks", Vector2(g.W * 0.5, 660), 20, Color("8ecae6"), 5)
+	var again := "set sail for real" if g.end_title == "TRAINING COMPLETE!" else "sail again"
+	_txt("[SPACE / Start] %s      [TAB / Select / ESC] back to the docks" % again, Vector2(g.W * 0.5, 660), 20, Color("8ecae6"), 5)
 
 
 func _paint_pause() -> void:
 	cv.draw_rect(Rect2(0, 0, g.W, g.H), Color(0, 0, 0, 0.55))
 	_txt("PAUSED", Vector2(g.W * 0.5, 320), 56, Color("ffd166"), 8)
-	_txt("[SPACE / Start / ESC] resume      [TAB / Select] abandon ship (back to lobby)      [F3 / RB] settings", Vector2(g.W * 0.5, 380), 18, Color.WHITE, 4)
+	var leave := "skip training (back to lobby)" if g.touring else "abandon ship (back to lobby)"
+	_txt("[SPACE / Start / ESC] resume      [TAB / Select] %s      [F3 / RB] settings" % leave, Vector2(g.W * 0.5, 380), 18, Color.WHITE, 4)
+
+
+## Word-wraps text to a pixel width for the given font size.
+func _wrap(text: String, width: float, size: int) -> Array[String]:
+	var lines: Array[String] = []
+	var line := ""
+	for word in text.split(" "):
+		var trial := word if line == "" else line + " " + word
+		if line != "" and font.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > width:
+			lines.append(line)
+			line = word
+		else:
+			line = trial
+	if line != "":
+		lines.append(line)
+	return lines
+
+
+## Training voyage: the current instruction card, plus a pointer at the thing to do.
+func _paint_tour(off: Vector2) -> void:
+	var tour = g.tour
+	if tour == null or tour.finished():
+		return
+	var cur: Dictionary = tour.current()
+	var done: bool = tour.done_t >= 0.0
+	var lines := _wrap(tour.text(), 700.0, 17)
+	var h: float = 44.0 + lines.size() * 22.0
+	var r: Rect2 = Rect2(g.W * 0.5 - 380, 62, 760, h)
+	_panel(r, Color("59cd90") if done else Color("ffd166"))
+	var head := "TRAINING %d/%d  ·  %s" % [tour.step + 1, tour.total(), cur["title"].to_upper()]
+	_txt(head, Vector2(g.W * 0.5, r.position.y + 22), 15, Color("59cd90") if done else Color("ffd166"), 3)
+	for i in lines.size():
+		_txt(lines[i], Vector2(g.W * 0.5, r.position.y + 46 + i * 22), 17, Color(1, 1, 1, 0.55 if done else 1.0), 3)
+	# Progress pips along the bottom edge.
+	var n: int = tour.total()
+	for i in n:
+		var px: float = g.W * 0.5 - (n - 1) * 9.0 + i * 18.0
+		var c: Color = Color("59cd90") if i < tour.step or (i == tour.step and done) else (Color("ffd166") if i == tour.step else Color(1, 1, 1, 0.25))
+		cv.draw_circle(Vector2(px, r.end.y), 4.0, c)
+	_txt("Start / ESC: pause, then Tab / Select to skip", Vector2(g.W * 0.5, r.end.y + 20), 11, Color(1, 1, 1, 0.5), 3)
+	var tp = tour.target_pos()
+	if tp != null:
+		var p: Vector2 = tp + off
+		var pulse := 0.5 + 0.5 * sin(g.t * 6.0)
+		cv.draw_arc(p, 30.0 + 6.0 * pulse, 0, TAU, 40, Color(1, 0.82, 0.4, 0.5 + 0.4 * pulse), 3.0, true)
+		var tip := p + Vector2(0, -40 - 8.0 * pulse)
+		cv.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-12, -18), tip + Vector2(12, -18)]), Color("ffd166"))
+		cv.draw_rect(Rect2(tip + Vector2(-4, -34), Vector2(8, 17)), Color("ffd166"))
 
 
 func _paint_settings() -> void:
@@ -1013,7 +1069,7 @@ func _paint_settings() -> void:
 	_txt("SETTINGS", Vector2(g.W * 0.5, 155), 34, Color("ffd166"), 6)
 	for i in g.SETTINGS_ITEMS.size():
 		var item: Dictionary = g.SETTINGS_ITEMS[i]
-		var y: float = 205.0 + i * 46.0
+		var y: float = 205.0 + i * 42.0
 		var sel: bool = i == g.settings_idx
 		if sel:
 			cv.draw_rect(Rect2(r.position.x + 16, y - 22, r.size.x - 32, 36), Color(1, 0.82, 0.4, 0.14))

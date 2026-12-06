@@ -8,6 +8,9 @@ var frame := 0
 var failures: Array[String] = []
 var paused_water := 0.0
 var slide_x := 0.0
+var tour_checked := false
+var tour_last := ""
+var done_frame := 0
 
 
 func _initialize() -> void:
@@ -175,10 +178,90 @@ func _process(_delta: float) -> bool:
 	if frame == 1510:
 		_check(game.sailors[0].pos.x > slide_x + 5.0, "sailors should keep sliding on the iced deck")
 		game.route = "home"
+	# Training voyage: one bot plays through every step of the guided tour.
 	if frame == 1520:
+		game._go_lobby()
+		game.mode = "mutiny"
+		game.settings["tour_done"] = false
+		game.start_tour()
+		_check(game.touring and game.phase == game.Phase.VOYAGE, "training voyage should start")
+		_check(game.mode == "chaos", "training should always be a chaos voyage")
+		_check(game.tour.text().find("{") == -1, "tour text should have its buttons filled in")
+	if frame > 1520 and frame < 6000 and game.touring:
+		_drive_tour()
+		return false
+	if frame > 1520 and frame < 6000 and not tour_checked:
+		tour_checked = true
+		_check(game.phase == game.Phase.END and game.end_title == "TRAINING COMPLETE!", "the bot should finish training (%s, step %s)" % [game.end_title, tour_last])
+		_check(game.settings["tour_done"], "finishing training should be remembered")
+		_check(game.mode == "mutiny", "the lobby mode should come back after training")
+		done_frame = frame
+	if frame == 6000 or (done_frame > 0 and frame == done_frame + 2):
+		_check(tour_checked, "training never finished (stuck on '%s')" % tour_last)
 		if failures.is_empty():
 			print("ALL SIM CHECKS PASSED")
 		else:
 			print("FAILURES: ", failures)
 		return true
 	return false
+
+
+## Gets bot0 onto a station: step off any other one first, then walk up and press ACT.
+func _goto_station(s, st: String) -> bool:
+	if s.station == st:
+		return true
+	if s.station != "":
+		_bot(s.device, Vector2.ZERO, false, frame % 6 < 3)
+		return false
+	s.pos = game.stations[st]["pos"]
+	_bot(s.device, Vector2.ZERO, frame % 4 < 2)
+	return false
+
+
+func _goto_deck(s, p: Vector2, act: bool) -> void:
+	if s.station != "":
+		_bot(s.device, Vector2.ZERO, false, frame % 6 < 3)
+		return
+	s.pos = p
+	_bot(s.device, Vector2.ZERO, act)
+
+
+func _drive_tour() -> void:
+	var s0 = game.sailors[0]
+	var id: String = game.tour.current()["id"]
+	tour_last = id
+	for i in range(1, game.sailors.size()):
+		_bot(game.sailors[i].device)
+	match id:
+		"move":
+			_bot(s0.device, Vector2(1, 0))
+		"helm", "lookout", "rocks":
+			_goto_station(s0, "lookout" if id == "lookout" else "helm")
+		"steer":
+			if _goto_station(s0, "helm"):
+				_bot(s0.device, Vector2(0, -1))
+		"leave":
+			_bot(s0.device, Vector2.ZERO, false, frame % 6 < 3)
+		"leak":
+			if not game.leaks.is_empty():
+				_goto_deck(s0, game.leaks[0]["pos"], true)
+		"pump":
+			if _goto_station(s0, "pump"):
+				_bot(s0.device, Vector2.ZERO, frame % 4 < 2)
+		"sails":
+			if _goto_station(s0, "sails"):
+				var d: float = game.wind - game.trim
+				_bot(s0.device, Vector2(0, 0.0 if absf(d) < 0.03 else (-1.0 if d > 0 else 1.0)))
+		"cannon":
+			if _goto_station(s0, "cannon_top"):
+				_bot(s0.device, Vector2.ZERO, (frame / 40) % 2 == 0)
+		"fire":
+			if not game.fires.is_empty():
+				_goto_deck(s0, game.fires[0]["pos"] + Vector2(30, 0), true)
+		"parrot":
+			if not game.parrot.is_empty():
+				var shooer = game.sailors[0] if game.parrot["target"] != 0 else game.sailors[1]
+				shooer.pos = game.parrot["pos"] + Vector2(0, 24)
+				_bot(shooer.device, Vector2.ZERO, frame % 4 < 2)
+		"mutiny":
+			_bot(s0.device, Vector2.ZERO, frame % 4 < 2)

@@ -95,8 +95,11 @@ Keys are bound by physical position, so the layouts work on AZERTY and other key
 - **Readable Mutiny.** Accusations are drawn as dashed arrows from accuser to suspect, so everyone can see the vote forming.
 - **Sail again.** One button restarts with the same crew and mode.
 - **Hazards ramp up.** The closer you get to port, the more often rocks and events hit, and bigger crews face a busier sea.
-- **First-voyage tips.** The first voyage of a session walks new players through stations, the fog, the wind and leaks.
+- **Training voyage.** The first time a crew presses Start, they get a two-minute guided tour instead of a real voyage. It goes one thing at a time (walking, the helm, leaks, the pump, sails, the fog and lookout, cannons, fire, the parrot, Mutiny accusations), points at what to do, uses each player's own buttons, and only moves on once someone has done it. Nothing can sink you while you learn. It can be skipped from the pause menu and replayed from settings.
+- **First-voyage tips.** Crews who skip training still get a few tips on their first voyage of the session.
 - **Crew awards.** Every voyage ends with tongue-in-cheek awards for the standouts: *Duct Tape Legend* (most leaks patched), *Bilge Rat* (most pump strokes), *Kraken's Nightmare*, *Professional Shover*, *Iron Grip*, *Eagle Eye*, *Favorite Perch* (wore the parrot longest) and, in Mutiny, *Master Saboteur*.
+
+![Training voyage](docs/training.png)
 
 ![Crew awards](docs/end.png)
 
@@ -156,6 +159,7 @@ scripts/view.gd      Rendering: layered scene, procedural art, HUD
 scripts/sfx.gd       Procedural sound synthesis
 shaders/             Ocean, wood, fog and post-process shaders
 tests/sim_test.gd    Headless bot playthrough
+scripts/tour.gd      Training voyage: the guided first-time tutorial
 scripts/platform.gd  Steam layer: achievements, stats, rich presence, Remote Play (works without Steam)
 tests/screenshots.gd Staged screenshots for this README
 tests/store_shots.gd Staged 1080p/4K shots for the Steam store

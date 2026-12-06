@@ -120,7 +120,11 @@ var difficulty := "choppy"
 var route := "home"
 var fires: Array = []
 var goal := GOAL_DIST
-var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "fullscreen": false}
+var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "fullscreen": false, "tour_done": false}
+## The training voyage, while one is running (see tour.gd).
+var tour = null
+var touring := false
+var _pre_tour := {}
 var settings_open := false
 var settings_idx := 0
 var platform: Node
@@ -360,7 +364,10 @@ func _update_lobby() -> void:
 		route = ROUTE_ORDER[(ROUTE_ORDER.find(route) + 1) % ROUTE_ORDER.size()]
 		sfx.play("wave", -8.0, 1.3 if route == "north" else 1.0)
 	if _sys_pressed("start") and sailors.size() >= 1:
-		start_game()
+		if settings["tour_done"]:
+			start_game()
+		else:
+			start_tour()  # first time aboard: learn the ropes first
 
 
 func _update_reveal(delta: float) -> void:
@@ -388,6 +395,8 @@ func _update_end(_delta: float) -> void:
 
 
 func _go_lobby() -> void:
+	if touring:
+		_end_tour(false)
 	phase = Phase.LOBBY
 	platform.set_presence("#Status_Lobby")
 	paused = false
@@ -516,9 +525,17 @@ func _update_voyage(delta: float) -> void:
 		platform.set_presence("#Status_Voyage", {"mode": "Mutiny" if mode == "mutiny" else "Chaos", "crew": str(_alive_count()), "route": ROUTES[route]["label"].capitalize()})
 	stats["time"] += delta
 	max_water = max(max_water, water)
-	_update_tips(delta)
-	_update_wind(delta)
-	_update_events(delta)
+	if touring:
+		# Training: no random hazards, no sinking, no arriving. The tour stages everything.
+		tour.update(delta)
+		rock_timer = 999.0
+		distance = min(distance, goal * 0.85)
+		if phase != Phase.VOYAGE:
+			return
+	else:
+		_update_tips(delta)
+		_update_wind(delta)
+		_update_events(delta)
 	for s in sailors:
 		if s.alive:
 			_update_sailor(s, delta)
@@ -1243,6 +1260,48 @@ const TIPS := [
 ]
 
 
+## Starts the guided training voyage with whoever has joined.
+func start_tour() -> void:
+	if sailors.is_empty():
+		_say("Join with ACT first, then start the training voyage.")
+		return
+	if touring:
+		_end_tour(false)
+	_pre_tour = {"mode": mode, "route": route, "difficulty": difficulty}
+	mode = "chaos"
+	route = "home"
+	difficulty = "calm"
+	start_game()
+	touring = true
+	tour = preload("res://scripts/tour.gd").new(self)
+	tour.begin()
+	wind = 0.5
+	wind_target = 0.5
+	banner_time = 0.0
+
+
+## Called by the tour when its last step is done.
+func _finish_tour() -> void:
+	_end_tour(true)
+	_finish("TRAINING COMPLETE!", "You know the ropes. Now find a crew and sail for real.")
+
+
+## Restores the lobby choices. Finishing or skipping both count: we never force it twice.
+func _end_tour(completed: bool) -> void:
+	touring = false
+	tour = null
+	if not _pre_tour.is_empty():
+		mode = _pre_tour["mode"]
+		route = _pre_tour["route"]
+		difficulty = _pre_tour["difficulty"]
+		goal = DIFFICULTIES[difficulty]["goal"]
+		_pre_tour = {}
+	if completed:
+		tips_shown = true  # the tour already covered them
+	settings["tour_done"] = true
+	_save_settings()
+
+
 ## A few gentle tips during the first voyage of a session.
 func _update_tips(delta: float) -> void:
 	if tips_shown or tip_step >= TIPS.size():
@@ -1297,6 +1356,7 @@ const SETTINGS_ITEMS := [
 	{"key": "shake", "label": "Screen shake"},
 	{"key": "fx", "label": "Film effects (grain, vignette, bloom)"},
 	{"key": "fullscreen", "label": "Fullscreen (F11)"},
+	{"key": "@tour", "label": "Training voyage (learn how to play)"},
 	{"key": "@invite", "label": "Invite friends (Steam Remote Play Together)"},
 	{"key": "@achievements", "label": "Achievements"},
 	{"key": "@quit", "label": "Quit to desktop"},
@@ -1483,6 +1543,12 @@ func _any_pressed(button: String) -> bool:
 
 func _settings_action(key: String) -> void:
 	match key:
+		"@tour":
+			settings_open = false
+			_save_settings()
+			if phase != Phase.LOBBY:
+				_go_lobby()
+			start_tour()
 		"@invite":
 			if platform.invite_remote_play():
 				sfx.play("bell", -6.0, 1.2)

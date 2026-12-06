@@ -52,7 +52,7 @@ python3 tools/make_store_assets.py --title "Hull of a Time"
 > - 1 to 8 local players: keyboard (four layouts on one keyboard) and any mix of gamepads
 > - Play online with friends through **Steam Remote Play Together**
 > - Two routes (Home Waters, Frozen North) and three seas (Calm, Choppy, Hurricane)
-> - Button prompts that teach as you play, so new sailors pick it up in seconds
+> - A two-minute training voyage for first-timers, plus button prompts that teach as you play
 > - An original sea shanty that speeds up as the ship floods
 > - End-of-voyage crew awards like *Bilge Rat* and *Favorite Perch*
 > - 14 Steam achievements
