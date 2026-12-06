@@ -6,6 +6,10 @@ Ship Happens is a local couch party game about a crew that can only survive by y
 
 Turn on **Mutiny Mode** and one of your friends is secretly trying to sink the ship.
 
+**[▶ Play it in your browser](https://chiku524.github.io/ship-happens/)** (keyboard or gamepads, local multiplayer on one screen) · Windows, Linux and macOS builds are attached to every [CI run](https://github.com/chiku524/ship-happens/actions) and to tagged [releases](https://github.com/chiku524/ship-happens/releases).
+
+[![CI](https://github.com/chiku524/ship-happens/actions/workflows/ci.yml/badge.svg)](https://github.com/chiku524/ship-happens/actions/workflows/ci.yml)
+
 ![Voyage in progress](docs/voyage.png)
 
 ---
@@ -37,7 +41,16 @@ Sail the ship from the harbor to port before the hull fills with water.
 - **Storms** swing the wind wildly and send rogue waves that slide everyone across the deck.
 - **The kraken** wraps tentacles around the ship, slows it down and punches holes in the deck until the cannons drive it off. Only the lookout sees it coming.
 - **The drunk parrot** lands on someone's head, flips their controls and shouts terrible orders ("STEER INTO THE ROCK! TRUST ME!"). A crewmate has to come over and shoo it away. You can't shoo it off your own head.
+- **Lightning and fire.** Storm lightning can set the deck alight. Fires grow, spread, scorch through the hull into new leaks and make nearby stations too hot to use. Hold ACT next to a fire to douse it. A flooded deck slowly puts fires out on its own, which is the only good thing about a flooded deck.
 - **Water.** Every open leak fills the ship. At 100% you sink.
+
+### Routes
+Pick a route in the lobby with `F4` / Y.
+
+- **Home Waters:** rocks, storms with lightning and deck fires, the kraken and the parrot.
+- **Frozen North:** icebergs instead of rocks, a frosted sea full of drifting ice, blizzards instead of thunderstorms, and an iced deck where sailors build momentum and slide past where they meant to stop.
+
+![Frozen North](docs/north.png)
 
 ### Mutiny Mode (social deduction, 3–8 players)
 Same ship, same hazards, plus one secret traitor (two traitors with 6+ players).
@@ -66,7 +79,7 @@ Up to 8 players: 4 keyboard layouts plus any number of gamepads. Join from the l
 - **SPECIAL (tap):** leave your station. On open deck: **shove** a crewmate in Chaos Crew, **accuse** them in Mutiny Mode.
 - **SPECIAL (hold 2s):** sabotage, if you're a traitor.
 - **Lobby:** `Tab` / Select switches mode, `Space` / `Enter` / Start sets sail.
-- **Lobby extras:** `F2` / LB cycles the seas (Calm, Choppy, Hurricane). `F3` / RB opens settings. `F11` toggles fullscreen anywhere.
+- **Lobby extras:** `F2` / LB cycles the seas (Calm, Choppy, Hurricane). `F4` / Y switches route (Home Waters, Frozen North). `F3` / RB opens settings. `F11` toggles fullscreen anywhere.
 - **Pause:** `Space` / `Esc` / Start pauses the voyage. While paused, `Tab` / Select abandons ship back to the lobby and `F3` / RB opens settings.
 - **After a voyage:** `Space` / Start sails again with the same crew; `Tab` / Select / `Esc` returns to the docks.
 - **Rumble:** gamepads shake on rock hits, rogue waves, shoves and cannon fire.
@@ -113,8 +126,18 @@ The look is a top-down "tabletop diorama": real-world materials and lighting, sl
    ```
 3. Press E, O, `.` or a gamepad's A button to join, then Space to set sail.
 
+### Builds
+`export_presets.cfg` has Web, Windows, Linux and macOS presets. With Godot's export templates installed:
+
+```sh
+mkdir -p build/web build/windows build/linux build/macos && touch build/.gdignore
+godot --headless --path . --export-release Web       # also: Windows, Linux, macOS
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the bot playtest on every push, exports all four builds, deploys the web build to GitHub Pages, and attaches the builds to a GitHub Release whenever a `v*` tag is pushed.
+
 ### Tests
-A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards, pausing, difficulty, button prompts, then checks both the "reach port" and "sink" endings.
+A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards, pausing, difficulty, button prompts, dousing a deck fire and sliding on the Frozen North's ice, then checks both the "reach port" and "sink" endings.
 
 ```sh
 godot --headless --fixed-fps 60 --path . --script res://tests/sim_test.gd
@@ -158,10 +181,12 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 **Next**
 - [x] Original sea-shanty soundtrack that speeds up as water rises
 - [x] Contextual button prompts, difficulty select, saved settings, sail-again
+- [x] Lightning and deck fires; Frozen North route
+- [x] Web build on GitHub Pages; Windows, Linux and macOS exports via CI
 - [ ] Sailor customization (hats, beards, coats) and idle/working animations
 - [ ] More stations: anchor, crow's-nest spyglass, galley (feed the crew or they slow down), map table
 - [ ] Split-information "mini-screens" per player on phones (Jackbox-style companion page) for true hidden roles
-- [ ] Multiple voyages with different seas: icy north (slippery deck), ghost waters (stations swap places), tropical (the parrot has friends)
+- [ ] More routes: ghost waters (stations swap places), tropical (the parrot has friends)
 - [ ] More Mutiny roles: the Quartermaster (sees one traitor action per voyage), the Stowaway (wins if never accused)
 
 **Steam release**

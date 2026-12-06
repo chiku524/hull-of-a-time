@@ -6,6 +6,7 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float storm = 0.0;
 uniform float flash = 0.0;
 uniform float danger = 0.0;
+uniform float cold = 0.0;
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
@@ -23,6 +24,7 @@ void fragment() {
 	c = mix(c, c * vec3(1.07, 1.02, 0.93), l);
 	c = (c - 0.5) * 1.1 + 0.5;
 	c = mix(c, vec3(l) * vec3(0.85, 0.9, 1.0), storm * 0.4);
+	c = mix(c, c * vec3(0.9, 0.98, 1.08) + vec3(0.02, 0.03, 0.05), cold);
 	c *= 1.0 - storm * 0.22;
 	c += flash * vec3(0.75, 0.8, 0.95);
 	vec2 q = uv - 0.5;

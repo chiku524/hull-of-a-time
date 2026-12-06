@@ -100,6 +100,10 @@ func _process(_delta: float) -> bool:
 			game._add_leak(p)
 		game.rocks.append({"x": 1080.0, "wy": 60.0, "r": 40.0, "seed": 0.5})
 		game.distance = 760.0
+		game._ignite(Vector2(470, 300))
+		game._ignite(Vector2(760, 420))
+		for f in game.fires:
+			f["size"] = 0.9
 	if frame == 220:
 		game.shake = 0.0
 		game.view.flash = 0.0
@@ -119,5 +123,25 @@ func _process(_delta: float) -> bool:
 	if frame == 250:
 		_snap("settings")
 		game.settings_open = false
+		game.route = "north"
+		game.start_game()
+		game.tips_shown = true
+		game.next_event = 999.0
+		var s = game.sailors
+		game._take_station(s[0], "helm")
+		game._take_station(s[1], "lookout")
+		game._take_station(s[2], "sails")
+		s[3].pos = Vector2(640, 300)
+		s[3].face = Vector2(1, 0.3)
+		s[4].pos = Vector2(360, 440)
+		game._start_event("storm")
+		game.next_event = 999.0
+		game.rocks.append({"x": 1150.0, "wy": -60.0, "r": 48.0, "seed": 0.4, "ice": true})
+		game.rocks.append({"x": 1240.0, "wy": 170.0, "r": 36.0, "seed": 0.8, "ice": true})
+		game.distance = 300.0
+	if frame == 330:
+		game.shake = 0.0
+		game.banner_time = 0.0
+		_snap("north")
 		return true
 	return false

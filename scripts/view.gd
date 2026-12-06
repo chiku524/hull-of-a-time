@@ -137,6 +137,10 @@ func update(delta: float) -> void:
 	storm_amt = move_toward(storm_amt, storm, delta * 0.5)
 	var cur_storm := storm_amt
 	ocean_mat.set_shader_parameter("storm", cur_storm)
+	var north: float = 1.0 if g.route == "north" else 0.0
+	ocean_mat.set_shader_parameter("ice", north)
+	deck_mat.set_shader_parameter("frost", north)
+	post_mat.set_shader_parameter("cold", north)
 	deck_mat.set_shader_parameter("wet", clamp(g.water / 80.0 + cur_storm * 0.35, 0.0, 1.0))
 	var fog_target: float = 0.12 if g._station_manned("lookout") else 0.97
 	if lobby:
@@ -146,12 +150,13 @@ func update(delta: float) -> void:
 	fog_mat.set_shader_parameter("scroll", g.wave_scroll)
 	# Lightning.
 	flash = max(0.0, flash - delta * 3.0)
-	if storm > 0 and g.phase == g.Phase.VOYAGE:
+	if storm > 0 and g.phase == g.Phase.VOYAGE and not g.paused and g.route == "home":
 		lightning_t -= delta
 		if lightning_t <= 0:
 			lightning_t = randf_range(3.5, 8.0)
 			flash = 0.9
 			g.sfx.play("thunder", -2.0)
+			g.lightning_strike()
 	post_mat.set_shader_parameter("storm", cur_storm)
 	post_mat.set_shader_parameter("flash", flash)
 	var danger: float = clamp((g.water - 60.0) / 40.0, 0.0, 1.0) * (0.6 + 0.4 * sin(g.t * 6.0))
@@ -220,7 +225,10 @@ func _paint_below() -> void:
 		return
 	_paint_kraken_warning()
 	for rock in g.rocks:
-		_paint_rock(rock)
+		if rock.get("ice", false):
+			_paint_iceberg(rock)
+		else:
+			_paint_rock(rock)
 	for tn in g.tentacles:
 		_paint_tentacle_base(tn)
 
@@ -307,6 +315,8 @@ func _paint_above() -> void:
 	_paint_deck_water()
 	for l in g.leaks:
 		_paint_leak(l)
+	for f in g.fires:
+		_paint_scorch(f)
 	_paint_stations()
 	if g.phase == g.Phase.LOBBY:
 		return
@@ -315,6 +325,8 @@ func _paint_above() -> void:
 	for s in g.sailors:
 		if s.alive:
 			_paint_sailor(s)
+	for f in g.fires:
+		_paint_fire(f)
 	_paint_effects(false)
 
 
@@ -579,6 +591,8 @@ func _paint_overhead() -> void:
 	_paint_sail()
 	if g.phase == g.Phase.LOBBY:
 		return
+	for f in g.fires:
+		_paint_smoke(f)
 	_paint_parrot()
 	_paint_effects(true)
 
@@ -706,7 +720,12 @@ func _paint_effects(air: bool) -> void:
 # ============================================================================
 
 func _paint_weather() -> void:
-	if g.event != "storm" or g.phase == g.Phase.LOBBY:
+	if g.phase == g.Phase.LOBBY:
+		return
+	if g.route == "north":
+		_paint_snow(g.event == "storm")
+		return
+	if g.event != "storm":
 		return
 	for i in 140:
 		var x: float = fposmod(i * 97.3 - g.t * 260.0, g.W + 200) - 100
@@ -753,7 +772,10 @@ func _paint_world_labels(off: Vector2) -> void:
 		var p: Vector2 = st["pos"] + off
 		var manned: bool = st["manned"] >= 0
 		var label: String = g.STATION_INFO[k]["label"]
-		if st["jam"] > 0:
+		var burning: bool = g._station_burning(k)
+		if burning:
+			label += " (ON FIRE)"
+		elif st["jam"] > 0:
 			label += " (JAMMED)"
 		var ly := p.y + 50.0
 		if k == "cannon_top":
@@ -763,7 +785,7 @@ func _paint_world_labels(off: Vector2) -> void:
 		elif k == "sails":
 			ly = p.y + 64.0
 		var col := Color("ffd166") if manned else Color(1, 1, 1, 0.78)
-		if st["jam"] > 0:
+		if st["jam"] > 0 or burning:
 			col = Color("ff6b6b")
 		_txt(label, Vector2(p.x, ly), 12, col, 3)
 		if manned:
@@ -870,7 +892,7 @@ func _paint_bar() -> void:
 	cv.draw_rect(Rect2(0, 0, g.W, 54), Color(0.02, 0.03, 0.05, 0.6))
 	cv.draw_line(Vector2(0, 54), Vector2(g.W, 54), Color("c9a227", 0.5), 1.0)
 	var bx := 220.0
-	var bw := 840.0
+	var bw := 740.0
 	var prog: float = clamp(g.distance / g.goal, 0, 1)
 	# A rope-and-chart style voyage line.
 	cv.draw_rect(Rect2(bx, 22, bw, 8), Color(0.85, 0.78, 0.6, 0.18))
@@ -880,7 +902,7 @@ func _paint_bar() -> void:
 	_ball(Vector2(bx + bw * prog, 26), 8, Color("9a6a3a"), 3)
 	_txt("PORT", Vector2(bx + bw + 30, 32), 14, Color("59cd90"), 3)
 	_txt("SHIP HAPPENS", Vector2(105, 33), 18, Color("ffd166"), 4)
-	var mode_label: String = ("MUTINY MODE" if g.mode == "mutiny" else "CHAOS CREW") + " · " + g.DIFFICULTIES[g.difficulty]["label"]
+	var mode_label: String = ("MUTINY" if g.mode == "mutiny" else "CHAOS CREW") + " · " + g.DIFFICULTIES[g.difficulty]["label"] + (" · NORTH" if g.route == "north" else "")
 	_txt(mode_label, Vector2(g.W - 95, 33), 12, Color("ff9f9f") if g.mode == "mutiny" else Color("8ecae6"), 3)
 	if g.water > 60.0 and g.phase == g.Phase.VOYAGE:
 		_txt("WE'RE TAKING ON WATER!", Vector2(g.W * 0.5, 82), 20 + int(sin(g.t * 10.0) * 2.0), Color("ff6b6b"), 5)
@@ -903,6 +925,8 @@ func _paint_lobby() -> void:
 	_txt(desc, Vector2(g.W * 0.5, 235), 16, Color(1, 1, 1, 0.85), 4)
 	var d: Dictionary = g.DIFFICULTIES[g.difficulty]
 	_txt("[TAB / Select] mode      [F2 / LB] seas: %s      [F3 / RB] settings      [F11] fullscreen" % d["label"], Vector2(g.W * 0.5, 260), 13, Color(1, 1, 1, 0.65), 3)
+	var rt: Dictionary = g.ROUTES[g.route]
+	_txt("%s: %s      [F4 / Y] change route" % [rt["label"], rt["desc"]], Vector2(g.W * 0.5, 296), 12, rt["color"], 3)
 	_txt(d["desc"], Vector2(g.W * 0.5, 278), 12, d["color"], 3)
 	for i in 8:
 		var col := i % 4
@@ -1000,3 +1024,88 @@ func _paint_settings() -> void:
 				var bx: float = r.end.x - 190 + k * 18
 				cv.draw_rect(Rect2(bx, y - 10, 14, 14), Color("ffd166") if k < int(v) else Color(1, 1, 1, 0.15))
 	_txt("Up/Down: choose     Left/Right: change     [F3 / RB / ESC] close", Vector2(g.W * 0.5, 530), 13, Color(1, 1, 1, 0.6), 0)
+
+
+# ============================================================================
+# Fire, ice and snow
+# ============================================================================
+
+func _paint_scorch(f: Dictionary) -> void:
+	var p: Vector2 = f["pos"]
+	var r: float = 16.0 + 18.0 * f["size"]
+	var pts := PackedVector2Array()
+	for i in 14:
+		var a := i * TAU / 14.0
+		pts.append(p + Vector2(cos(a), sin(a)) * r * (0.75 + 0.3 * sin(f["seed"] * 20.0 + i * 2.1)))
+	cv.draw_colored_polygon(pts, Color(0.06, 0.03, 0.02, 0.6))
+	# Warm light spilling on the planks.
+	for i in 4:
+		cv.draw_circle(p, r * (1.4 + i * 0.5), Color(1.0, 0.5, 0.15, 0.07 * f["size"]))
+
+
+func _paint_fire(f: Dictionary) -> void:
+	var p: Vector2 = f["pos"]
+	var sz: float = f["size"]
+	var sd: float = f["seed"]
+	for k in 14:
+		var ph := fmod(g.t * (1.6 + 0.4 * sin(k * 3.7)) + k / 14.0 + sd, 1.0)
+		var spread := (sin(k * 2.39 + sd * 9.0)) * 24.0 * sz
+		var c := p + Vector2(spread * (1.0 - ph * 0.5), -ph * 56.0 * sz + 8.0)
+		var r := (15.0 + 7.0 * sin(k)) * sz * (1.0 - ph) + 3.0
+		var col := Color(1.0, 0.85, 0.4).lerp(Color(0.95, 0.3, 0.05), ph)
+		cv.draw_circle(c, r, Color(col, 0.85 * (1.0 - ph * 0.7)))
+	cv.draw_circle(p + Vector2(0, 4), 11.0 * sz + 3.0, Color(1, 0.97, 0.8, 0.9))
+	if f["douse"] > 0:
+		for k in 6:
+			var a: float = g.t * 9.0 + k
+			cv.draw_circle(p + Vector2(cos(a), sin(a)) * 14.0 * sz, 3.0, Color(0.8, 0.9, 1.0, 0.8))
+
+
+func _paint_smoke(f: Dictionary) -> void:
+	var p: Vector2 = f["pos"]
+	var sz: float = f["size"]
+	for k in 6:
+		var ph := fmod(g.t * 0.35 + k / 6.0 + f["seed"], 1.0)
+		var c := p + Vector2(40.0 * ph + sin(g.t + k) * 8.0, -70.0 * ph - 10.0)
+		cv.draw_circle(c, (10.0 + 26.0 * ph) * sz, Color(0.2, 0.19, 0.18, 0.35 * (1.0 - ph) * sz))
+
+
+func _paint_iceberg(rock: Dictionary) -> void:
+	var p := Vector2(rock["x"], rock["wy"] - g.ship_y + g.SHIP_CY)
+	var r: float = rock["r"]
+	var sd: float = rock["seed"]
+	# Submerged bulk shows as a pale turquoise halo under the water.
+	_ellipse(p + Vector2(6, 8), r * 1.6, r * 1.45, sd, Color(0.45, 0.8, 0.85, 0.28))
+	_ellipse(p + SHADOW_OFF * 1.6, r * 1.05, r * 0.95, 0.0, Color(0, 0.05, 0.1, 0.3))
+	for i in 16:
+		var a := i * TAU / 16.0 + sd * 10.0
+		var wob := 1.12 + 0.1 * sin(g.t * 2.5 + i * 1.7)
+		cv.draw_circle(p + Vector2(cos(a), sin(a)) * r * wob, 2.5 + 2.0 * (0.5 + 0.5 * sin(g.t * 3.0 + i)), Color(0.95, 0.98, 1.0, 0.5))
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	for i in 9:
+		var a := i * TAU / 9.0
+		var jitter := 0.78 + 0.3 * sin(sd * 40.0 + i * 2.9)
+		var dir := Vector2(cos(a), sin(a))
+		pts.append(p + dir * r * jitter)
+		var lit: float = clamp(0.5 + dir.dot(LIGHT.normalized()) * 0.6, 0.0, 1.0)
+		cols.append(Color(0.55, 0.75, 0.85).lerp(Color(0.97, 0.99, 1.0), lit))
+	cv.draw_polygon(pts, cols)
+	# Sharp facets catching the light.
+	for k in 3:
+		var a0 := sd * 7.0 + k * 2.1
+		var tri := PackedVector2Array([p + Vector2(cos(a0), sin(a0)) * r * 0.2, p + Vector2(cos(a0 + 0.9), sin(a0 + 0.9)) * r * 0.75, p + Vector2(cos(a0 + 1.7), sin(a0 + 1.7)) * r * 0.6])
+		cv.draw_colored_polygon(tri, Color(1, 1, 1, 0.18 + 0.12 * k))
+	cv.draw_line(p + LIGHT * r * 0.6, p + LIGHT * r * 0.1, Color(1, 1, 1, 0.7), 2.0)
+
+
+func _paint_snow(blizzard: bool) -> void:
+	var n := 220 if blizzard else 70
+	var drift := 160.0 if blizzard else 40.0
+	for i in n:
+		var x: float = fposmod(i * 97.3 - g.t * (drift + (i % 5) * 12.0), g.W + 100) - 50
+		var y: float = fposmod(i * 53.1 + g.t * (60.0 + (i % 7) * 12.0), g.H + 40) - 20
+		x += sin(g.t * 1.3 + i) * 6.0
+		cv.draw_circle(Vector2(x, y), 1.2 + (i % 3) * 0.7, Color(1, 1, 1, 0.75 if blizzard else 0.55))
+	if blizzard:
+		cv.draw_rect(Rect2(-40, -40, g.W + 80, g.H + 80), Color(0.85, 0.9, 0.95, 0.12))

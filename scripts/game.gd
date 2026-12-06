@@ -64,6 +64,12 @@ const DIFFICULTIES := {
 	"hurricane": {"label": "HURRICANE", "desc": "Relentless hazards, longer voyage. Good luck.", "hazard": 0.7, "leak": 1.3, "goal": 1200.0, "color": Color("ff5a5f")},
 }
 const DIFF_ORDER := ["calm", "choppy", "hurricane"]
+const ROUTES := {
+	"home": {"label": "HOME WATERS", "desc": "Rocks, storms with lightning (and deck fires), the kraken, the parrot.", "color": Color("8ecae6")},
+	"north": {"label": "FROZEN NORTH", "desc": "Icebergs, blizzards and a deck slick with ice. Walking is... optional.", "color": Color("e0fbfc")},
+}
+const ROUTE_ORDER := ["home", "north"]
+const FIRE_DOUSE_RADIUS := 42.0
 const SETTINGS_PATH := "user://settings.cfg"
 
 const STATION_INFO := {
@@ -101,6 +107,8 @@ class Sailor:
 	var n_hits := 0
 	var n_shoves := 0
 	var n_sabotage := 0
+	var n_doused := 0
+	var slide := Vector2.ZERO
 	var helm_time := 0.0
 	var lookout_time := 0.0
 	var parrot_time := 0.0
@@ -109,6 +117,8 @@ class Sailor:
 # --- State ------------------------------------------------------------------
 var sfx: Node
 var difficulty := "choppy"
+var route := "home"
+var fires: Array = []
 var goal := GOAL_DIST
 var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "fullscreen": false}
 var settings_open := false
@@ -233,12 +243,14 @@ func _poll_input() -> void:
 	var diff := Input.is_physical_key_pressed(KEY_F2)
 	var menu := Input.is_physical_key_pressed(KEY_F3)
 	var full := Input.is_physical_key_pressed(KEY_F11)
+	var route_btn := Input.is_physical_key_pressed(KEY_F4)
 	for j in Input.get_connected_joypads():
 		start = start or Input.is_joy_button_pressed(j, JOY_BUTTON_START)
 		mode_btn = mode_btn or Input.is_joy_button_pressed(j, JOY_BUTTON_BACK)
 		diff = diff or Input.is_joy_button_pressed(j, JOY_BUTTON_LEFT_SHOULDER)
 		menu = menu or Input.is_joy_button_pressed(j, JOY_BUTTON_RIGHT_SHOULDER)
-	sys_cur = {"start": start, "mode": mode_btn, "back": back, "diff": diff, "menu": menu, "full": full}
+		route_btn = route_btn or Input.is_joy_button_pressed(j, JOY_BUTTON_Y)
+	sys_cur = {"start": start, "mode": mode_btn, "back": back, "diff": diff, "menu": menu, "full": full, "route": route_btn}
 
 
 func _down(id: String, key: String) -> bool:
@@ -327,6 +339,9 @@ func _update_lobby() -> void:
 	if _sys_pressed("diff"):
 		difficulty = DIFF_ORDER[(DIFF_ORDER.find(difficulty) + 1) % DIFF_ORDER.size()]
 		sfx.play("bell", -10.0, [0.8, 1.0, 1.3][DIFF_ORDER.find(difficulty)])
+	if _sys_pressed("route"):
+		route = ROUTE_ORDER[(ROUTE_ORDER.find(route) + 1) % ROUTE_ORDER.size()]
+		sfx.play("wave", -8.0, 1.3 if route == "north" else 1.0)
 	if _sys_pressed("start") and sailors.size() >= 1:
 		start_game()
 
@@ -361,6 +376,7 @@ func _go_lobby() -> void:
 	leaks.clear()
 	rocks.clear()
 	tentacles.clear()
+	fires.clear()
 	effects.clear()
 	parrot = {}
 	event = ""
@@ -414,6 +430,7 @@ func start_game() -> void:
 	rock_timer = 3.0
 	leaks.clear()
 	tentacles.clear()
+	fires.clear()
 	kraken_warn = 0.0
 	event = ""
 	event_time = 0.0
@@ -443,6 +460,8 @@ func start_game() -> void:
 		s.n_hits = 0
 		s.n_shoves = 0
 		s.n_sabotage = 0
+		s.n_doused = 0
+		s.slide = Vector2.ZERO
 		s.helm_time = 0.0
 		s.lookout_time = 0.0
 		s.parrot_time = 0.0
@@ -483,6 +502,7 @@ func _update_voyage(delta: float) -> void:
 	_update_ship(delta)
 	_update_rocks(delta)
 	_update_leaks(delta)
+	_update_fires(delta)
 	_update_tentacles(delta)
 	_update_parrot(delta)
 	_tick_effects(delta)
@@ -592,7 +612,7 @@ func _start_event(e: String) -> void:
 			event_time = 18.0
 			storm_wave = 3.0
 			wind_timer = 0.0
-			_say("A STORM ROLLS IN! Sails, watch the wind!")
+			_say("A BLIZZARD HITS! Sails, watch the wind!" if route == "north" else "A STORM ROLLS IN! Sails, watch the wind!")
 		"kraken":
 			event_time = 45.0
 			kraken_warn = 4.0
@@ -603,7 +623,7 @@ func _start_event(e: String) -> void:
 			_say("A drunk parrot has boarded the ship.")
 		"reef":
 			event_time = 14.0
-			_say("Rocky waters! Lookout, eyes ahead!")
+			_say("Iceberg field! Lookout, eyes ahead!" if route == "north" else "Rocky waters! Lookout, eyes ahead!")
 
 
 func _end_event(msg: String) -> void:
@@ -680,19 +700,40 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 	var slow := 0.65 if water > 55.0 else 1.0
 	if mv != Vector2.ZERO:
 		s.face = mv.normalized()
-	s.pos = _clamp_deck(s.pos + mv * WALK_SPEED * slow * delta)
+	if route == "north":
+		# Iced deck: you build up momentum and slide past where you meant to stop.
+		s.slide = s.slide.move_toward(mv * WALK_SPEED * 1.15 * slow, 420.0 * delta)
+		var np := s.pos + s.slide * delta
+		var cl := _clamp_deck(np)
+		if cl.x != np.x:
+			s.slide.x *= -0.3
+		if cl.y != np.y:
+			s.slide.y *= -0.3
+		s.pos = cl
+	else:
+		s.pos = _clamp_deck(s.pos + mv * WALK_SPEED * slow * delta)
 
 	if _pressed(s.device, "act"):
 		var st := _nearest_station(s.pos)
-		if st != "" and stations[st]["manned"] == -1 and stations[st]["jam"] <= 0:
+		if st != "" and stations[st]["manned"] == -1 and stations[st]["jam"] <= 0 and not _station_burning(st):
 			_take_station(s, st)
+			s.slide = Vector2.ZERO
 			return
 		if _try_shoo(s):
 			return
 	if _down(s.device, "act"):
 		s.act_hold += delta
 		var leak = _nearest_leak(s.pos, 34.0)
-		if leak != null:
+		var fire = _nearest_fire(s.pos, FIRE_DOUSE_RADIUS)
+		if fire != null:
+			fire["size"] -= delta * 0.75
+			fire["douse"] = 0.3
+			if fire["size"] <= 0.0:
+				fires.erase(fire)
+				s.n_doused += 1
+				sfx.play("splash", -2.0, 1.5)
+				_float_text(fire["pos"], "DOUSED!", Color("8ecae6"))
+		elif leak != null:
 			leak["patch"] += delta * 2.0  # decays at 1x, so net 1x
 			if leak["patch"] >= PATCH_TIME:
 				leaks.erase(leak)
@@ -949,7 +990,9 @@ func _update_rocks(delta: float) -> void:
 		rock_timer = randf_range(0.8, 1.5) if event == "reef" else randf_range(3.2, 5.0)
 		rock_timer *= (1.0 - 0.3 * _heat()) / _crew_factor()
 		var r := randf_range(22, 42)
-		rocks.append({"x": W + 520.0, "wy": ship_y + randf_range(-240, 240), "r": r, "seed": randf()})
+		if route == "north":
+			r *= 1.35
+		rocks.append({"x": W + 520.0, "wy": ship_y + randf_range(-240, 240), "r": r, "seed": randf(), "ice": route == "north"})
 	var scroll := 60.0 + 150.0 * speed
 	for rock in rocks.duplicate():
 		rock["x"] -= scroll * delta
@@ -969,7 +1012,7 @@ func _update_rocks(delta: float) -> void:
 			_effect("boom", Vector2(clamp(rx, STERN_X, BOW_TIP_X), sy), 0.6)
 			sfx.play("crunch", 2.0)
 			_rumble_all(1.0, 1.0, 0.45)
-			_say("CRUNCH! We hit a rock!")
+			_say("CRUNCH! We hit an iceberg!" if rock.get("ice", false) else "CRUNCH! We hit a rock!")
 			var near_x: float = clamp(rx, STERN_X + 40, BOW_BASE_X - 20)
 			for i in 2:
 				_add_leak(Vector2(near_x + randf_range(-90, 20), SHIP_CY + clamp(sy - SHIP_CY, -90, 90) + randf_range(-30, 30)))
@@ -1188,6 +1231,7 @@ func _compute_awards() -> void:
 		return
 	var defs := [
 		{"field": "n_patched", "title": "Duct Tape Legend", "why": "%d leaks patched", "min": 1, "color": Color("59cd90")},
+		{"field": "n_doused", "title": "Firefighter", "why": "%d fires put out", "min": 1, "color": Color("ff9f43")},
 		{"field": "n_pumps", "title": "Bilge Rat", "why": "%d pump strokes", "min": 5, "color": Color("3fa7d6")},
 		{"field": "n_hits", "title": "Kraken's Nightmare", "why": "%d tentacles blasted", "min": 1, "color": Color("ffd166")},
 		{"field": "n_shoves", "title": "Professional Shover", "why": "%d crewmates shoved", "min": 2, "color": Color("ff9f43")},
@@ -1299,12 +1343,90 @@ func act_hint(s: Sailor) -> String:
 		return ""
 	var st := _nearest_station(s.pos)
 	if st != "":
-		if stations[st]["jam"] > 0:
+		if _station_burning(st):
+			pass
+		elif stations[st]["jam"] > 0:
 			return "hold %s: unjam" % button_name(s.device, "act")
 		if stations[st]["manned"] == -1:
 			return "%s: take %s" % [button_name(s.device, "act"), STATION_INFO[st]["label"]]
+	if _nearest_fire(s.pos, FIRE_DOUSE_RADIUS) != null:
+		return "hold %s: douse fire" % button_name(s.device, "act")
 	if _nearest_leak(s.pos, 34.0) != null:
 		return "hold %s: patch" % button_name(s.device, "act")
 	if not parrot.is_empty() and parrot["state"] != "leave" and not _parrot_on(s) and s.pos.distance_to(parrot["pos"]) < 55:
 		return "%s: shoo parrot" % button_name(s.device, "act")
 	return ""
+
+
+# ============================================================================
+# Fire (Home Waters storms): lightning sets the deck alight
+# ============================================================================
+
+## Called by the renderer when lightning strikes during a storm.
+func lightning_strike() -> void:
+	if route != "home" or phase != Phase.VOYAGE or randf() > 0.55:
+		return
+	var p := _clamp_deck(Vector2(randf_range(STERN_X + 60, BOW_BASE_X - 20), SHIP_CY + randf_range(-100, 100)))
+	_ignite(p)
+	_say("LIGHTNING STRIKE! THE DECK IS ON FIRE!")
+	shake = max(shake, 9.0)
+	_rumble_all(0.8, 0.9, 0.4)
+
+
+func _ignite(p: Vector2) -> void:
+	if fires.size() >= 7:
+		return
+	fires.append({"pos": _clamp_deck(p), "size": 0.35, "spread": randf_range(6.0, 9.0), "burn": 8.0, "douse": 0.0, "seed": randf()})
+	sfx.play("boom", -8.0, 1.6)
+
+
+func _nearest_fire(p: Vector2, radius: float):
+	var best = null
+	var best_d := radius
+	for f in fires:
+		var d: float = p.distance_to(f["pos"])
+		if d < best_d:
+			best_d = d
+			best = f
+	return best
+
+
+func _station_burning(k: String) -> bool:
+	return _nearest_fire(stations[k]["pos"], 56.0) != null
+
+
+func _update_fires(delta: float) -> void:
+	# A flooded deck slowly puts fires out on its own: the one silver lining.
+	var flood_douse: float = clamp((water - 35.0) / 40.0, 0.0, 1.0) * 0.12
+	for f in fires.duplicate():
+		f["douse"] = max(0.0, f["douse"] - delta)
+		if f["douse"] <= 0.0:
+			f["size"] = min(1.0, f["size"] + delta * 0.09)
+		f["size"] -= flood_douse * delta
+		if f["size"] <= 0.0:
+			fires.erase(f)
+			continue
+		if f["size"] >= 1.0:
+			f["spread"] -= delta
+			if f["spread"] <= 0:
+				f["spread"] = randf_range(6.0, 9.0)
+				_ignite(f["pos"] + Vector2(randf_range(-70, 70), randf_range(-50, 50)))
+			f["burn"] -= delta
+			if f["burn"] <= 0:
+				f["burn"] = randf_range(9.0, 12.0)
+				_add_leak(f["pos"] + Vector2(randf_range(-12, 12), randf_range(-12, 12)))
+				_float_text(f["pos"], "BURNED THROUGH!", Color("ff9f43"))
+	# Burning stations throw their crew off.
+	for k in stations:
+		var m: int = stations[k]["manned"]
+		if m >= 0 and _station_burning(k):
+			_leave_station(sailors[m])
+			_float_text(stations[k]["pos"], "TOO HOT!", Color("ff9f43"))
+	# Sailors standing in big flames get pushed back.
+	for s in sailors:
+		if not s.alive or s.station != "":
+			continue
+		for f in fires:
+			var d: float = s.pos.distance_to(f["pos"])
+			if d < 14.0 * f["size"] and f["size"] > 0.6:
+				s.vel += (s.pos - f["pos"]).normalized() * 200.0

@@ -7,6 +7,7 @@ var game
 var frame := 0
 var failures: Array[String] = []
 var paused_water := 0.0
+var slide_x := 0.0
 
 
 func _initialize() -> void:
@@ -139,6 +140,36 @@ func _process(_delta: float) -> bool:
 		s0.pos = game.stations["helm"]["pos"]
 		_check(game.act_hint(s0).contains("take HELM"), "prompt should offer the helm (got '%s')" % game.act_hint(s0))
 		game.difficulty = "choppy"
+		# Fire: ignite next to bot1 and have them douse it.
+		game.route = "home"
+		game.start_game()
+		game.tips_shown = true
+		game.next_event = 999.0
+		var s1 = game.sailors[1]
+		s1.pos = Vector2(400, 380)
+		game._ignite(Vector2(400, 380))
+		game._take_station(game.sailors[2], "pump")
+		_bot(s1.device, Vector2.ZERO, true)
+	if frame == 1401:
+		game._ignite(game.stations["pump"]["pos"])
+	if frame == 1403:
+		_check(game.sailors[2].station == "", "a burning station should throw its crew off")
+	if frame == 1460:
+		_check(game._nearest_fire(Vector2(400, 380), 30.0) == null, "holding ACT should douse a fire")
+		_bot(game.sailors[1].device, Vector2.ZERO, false)
+		# Frozen North: momentum on ice.
+		game.fires.clear()
+		game.route = "north"
+		game.start_game()
+		game.next_event = 999.0
+		_bot(game.sailors[0].device, Vector2(1, 0), false)
+	if frame == 1500:
+		_bot(game.sailors[0].device, Vector2.ZERO, false)
+		slide_x = game.sailors[0].pos.x
+	if frame == 1510:
+		_check(game.sailors[0].pos.x > slide_x + 5.0, "sailors should keep sliding on the iced deck")
+		game.route = "home"
+	if frame == 1520:
 		if failures.is_empty():
 			print("ALL SIM CHECKS PASSED")
 		else:

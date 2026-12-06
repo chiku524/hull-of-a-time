@@ -7,6 +7,7 @@ uniform float plank_h = 26.0;
 uniform vec3 tone = vec3(0.56, 0.39, 0.23);
 uniform float rim = 0.0;
 uniform float wet = 0.0;
+uniform float frost = 0.0;
 uniform float cy = 380.0;
 uniform float half_h = 130.0;
 
@@ -23,6 +24,7 @@ void fragment() {
 		float g = sh_fbm(vec2(p.x * 0.05, p.y * 0.05)) ;
 		vec3 c = tone * 0.5 * (0.75 + 0.5 * g);
 		c *= 0.85 + 0.25 * (1.0 - (p.y - 230.0) / 300.0);
+		c = mix(c, vec3(0.86, 0.91, 0.95), frost * 0.5 * smoothstep(0.4, 0.7, g));
 		COLOR = vec4(c, 1.0);
 	} else {
 		float row = floor(p.y / plank_h);
@@ -54,6 +56,12 @@ void fragment() {
 		float w = clamp(wet * 1.4 + puddle * wet, 0.0, 1.0);
 		c *= 1.0 - w * 0.38;
 		c += vec3(0.05, 0.08, 0.1) * w * smoothstep(0.6, 0.9, sh_fbm(p * 0.03 + TIME * 0.2));
+		// Frost: rime in the seams and along the rails, glassy ice patches.
+		float rime = frost * (1.0 - seam * joint * 0.7) * 0.55 + frost * (1.0 - edge) * 0.5;
+		float glaze = frost * smoothstep(0.55, 0.7, sh_fbm(p * 0.012 + 9.0));
+		c = mix(c, vec3(0.84, 0.9, 0.95), clamp(rime, 0.0, 0.8));
+		c = mix(c, vec3(0.62, 0.78, 0.88), glaze * 0.55);
+		c += vec3(0.9, 0.95, 1.0) * glaze * 0.25 * smoothstep(0.75, 0.95, sh_noise(p * 0.08));
 		COLOR = vec4(c, 1.0);
 	}
 }

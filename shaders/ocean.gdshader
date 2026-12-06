@@ -12,6 +12,7 @@ uniform float speed = 0.5;
 uniform vec4 hull = vec4(80.0, 250.0, 900.0, 510.0); // stern x, top y, bow-base x, bottom y
 uniform float bow_tip = 1000.0;
 uniform float hull_offset_y = 0.0;
+uniform float ice = 0.0;
 
 float waves(vec2 p, float t) {
 	float h = sh_fbm(p * 0.0055 + vec2(t * 0.04, t * 0.025));
@@ -57,6 +58,8 @@ void fragment() {
 
 	vec3 deep = mix(vec3(0.015, 0.11, 0.19), vec3(0.02, 0.06, 0.10), storm);
 	vec3 shallow = mix(vec3(0.05, 0.27, 0.36), vec3(0.10, 0.18, 0.23), storm);
+	deep = mix(deep, vec3(0.04, 0.13, 0.19), ice);
+	shallow = mix(shallow, vec3(0.20, 0.40, 0.48), ice);
 	vec3 col = mix(deep, shallow, smoothstep(0.35, 1.1, h));
 	col *= 0.72 + 0.48 * diff;
 	vec3 R = reflect(-L, n);
@@ -68,6 +71,16 @@ void fragment() {
 	// Wave-crest foam, more of it in a storm.
 	float crest = smoothstep(1.12 - storm * 0.14, 1.32, h + 0.2 * sh_fbm(p * 0.05 + t * 0.2));
 	col = mix(col, vec3(0.82, 0.88, 0.9), crest * (0.25 + storm * 0.45));
+
+	// Frozen North: drifting slush and pancake ice.
+	if (ice > 0.0) {
+		float pan = sh_fbm(p * 0.018 + vec2(3.7, 1.2));
+		float slush = smoothstep(0.64, 0.69, pan);
+		float rim = smoothstep(0.62, 0.645, pan) - slush;
+		vec3 icec = vec3(0.82, 0.9, 0.95) * (0.85 + 0.25 * sh_noise(p * 0.15)) * (0.8 + 0.35 * diff);
+		col = mix(col, icec, slush * ice * 0.9);
+		col += vec3(0.6, 0.75, 0.8) * rim * ice * 0.5;
+	}
 
 	// Foam hugging the hull, bow wave and wake.
 	float d = hull_sdf(hs);
