@@ -65,9 +65,34 @@ Up to 8 players: 4 keyboard layouts plus any number of gamepads. Join from the l
 - **ACT:** grab a station, use the station (fire, pump), hold to patch a leak or unjam a station, shoo the parrot off someone else.
 - **SPECIAL (tap):** leave your station. On open deck: **shove** a crewmate in Chaos Crew, **accuse** them in Mutiny Mode.
 - **SPECIAL (hold 2s):** sabotage, if you're a traitor.
-- **Lobby:** `Tab` / Select switches mode, `Space` / `Enter` / Start sets sail. `Esc` returns to the lobby.
+- **Lobby:** `Tab` / Select switches mode, `Space` / `Enter` / Start sets sail.
+- **Pause:** `Space` / `Esc` / Start pauses the voyage. While paused, `Tab` / Select abandons ship back to the lobby.
+- **Rumble:** gamepads shake on rock hits, rogue waves, shoves and cannon fire.
 
 Keys are bound by physical position, so the layouts work on AZERTY and other keyboards too.
+
+## Party features
+
+- **Hazards ramp up.** The closer you get to port, the more often rocks and events hit, and bigger crews face a busier sea.
+- **First-voyage tips.** The first voyage of a session walks new players through stations, the fog, the wind and leaks.
+- **Crew awards.** Every voyage ends with tongue-in-cheek awards for the standouts: *Duct Tape Legend* (most leaks patched), *Bilge Rat* (most pump strokes), *Kraken's Nightmare*, *Professional Shover*, *Iron Grip*, *Eagle Eye*, *Favorite Perch* (wore the parrot longest) and, in Mutiny, *Master Saboteur*.
+
+![Crew awards](docs/end.png)
+
+## Art direction: semi-realistic toy diorama
+
+The look is a top-down "tabletop diorama": real-world materials and lighting, slightly exaggerated proportions so it still reads as a party game. **Every pixel is generated procedurally**, with no sprites, textures or audio files, so the whole game is original.
+
+| Layer | How it's made |
+|---|---|
+| **Ocean** (`shaders/ocean.gdshader`) | Layered fbm swell with lit normals, sun glints, crest foam, foam hugging the hull, a bow wave, a wake that grows with speed, and the ship's soft shadow on the water. Storms darken and roughen it. |
+| **Deck and hull** (`shaders/wood.gdshader`) | Procedural planking: per-plank tone, grain, growth rings, seams, butt joints, nails, ambient occlusion at the rails, and wet planks that darken and shine as water rises. |
+| **Fog** (`shaders/fog.gdshader`) | Rolling noise fog that thins when someone is on lookout. |
+| **Grade** (`shaders/post.gdshader`) | Soft bloom, filmic contrast, teal/orange split-tone, storm desaturation, lightning flashes, a red danger pulse when the ship is nearly sunk, vignette and film grain. |
+| **Everything else** (`scripts/view.gd`) | Shaded sailors (skin tones, shirts, bandanas, swinging arms), faceted wet rocks with surf, a kraken with suckers and wet highlights, iron cannons on wooden carriages, a brass-hubbed helm, a canvas sail that bellies with speed, splintered leaks welling water, smoke and fireballs, and rain. Light comes from the upper left, with soft drop shadows on everything. |
+| **Sound** (`scripts/sfx.gd`) | Every sound is synthesized at startup: cannon booms, hull crunches, splashes, pump squeaks, hammer taps, parrot squawks, rogue waves, thunder, the ship's bell and creaks, plus a looping sea ambience and storm wind. |
+
+![Storm](docs/storm.png)
 
 ## Running it
 
@@ -79,7 +104,7 @@ Keys are bound by physical position, so the layouts work on AZERTY and other key
 3. Press E, O, `.` or a gamepad's A button to join, then Space to set sail.
 
 ### Tests
-A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, then checks both the "reach port" and "sink" endings.
+A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards and pausing, then checks both the "reach port" and "sink" endings.
 
 ```sh
 godot --headless --fixed-fps 60 --path . --script res://tests/sim_test.gd
@@ -93,13 +118,16 @@ godot --headless --fixed-fps 60 --path . --script res://tests/sim_test.gd
 ```
 project.godot        Godot 4.5 project (GL Compatibility renderer, runs on low-end PCs and Steam Deck)
 scenes/main.tscn     Single scene; everything is built in code
-scripts/game.gd      The whole prototype: input, stations, hazards, mutiny rules, drawing
+scripts/game.gd      Game logic: input, stations, hazards, mutiny rules, awards
+scripts/view.gd      Rendering: layered scene, procedural art, HUD
+scripts/sfx.gd       Procedural sound synthesis
+shaders/             Ocean, wood, fog and post-process shaders
 tests/sim_test.gd    Headless bot playthrough
 tests/screenshots.gd Staged screenshots for this README
 docs/                Screenshots
 ```
 
-Every visual in the prototype (ship, sea, sailors, kraken, parrot, fog, rain) is drawn procedurally with Godot's `_draw()` API. There are no third-party or borrowed assets in this repo; it's original from the first line.
+There are no third-party or borrowed assets in this repo. Every visual and every sound is generated in code, so the game is original from the first line.
 
 ## Why Godot 4
 
@@ -113,10 +141,13 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 - [x] Rocks, reefs, storms, kraken, drunk parrot
 - [x] Mutiny Mode: secret roles, sabotage, public accusations, walk the plank
 - [x] Headless bot test
+- [x] Semi-realistic art pass: shader ocean, procedural wood, lighting, grade
+- [x] Procedural sound effects and ambience, gamepad rumble
+- [x] Pause, difficulty ramp, first-voyage tips, crew awards
 
 **Next**
-- [ ] Sound: creaking hull, cannon booms, a parrot with a voice, a sea-shanty soundtrack that speeds up as water rises
-- [ ] Hand-drawn art pass and sailor customization (hats, beards, peg legs)
+- [ ] A sea-shanty soundtrack that speeds up as water rises
+- [ ] Sailor customization (hats, beards, coats) and idle/working animations
 - [ ] More stations: anchor, crow's-nest spyglass, galley (feed the crew or they slow down), map table
 - [ ] Split-information "mini-screens" per player on phones (Jackbox-style companion page) for true hidden roles
 - [ ] Multiple voyages with different seas: icy north (slippery deck), ghost waters (stations swap places), tropical (the parrot has friends)

@@ -86,11 +86,25 @@ class Sailor:
 	var shove_cd := 0.0
 	var stun := 0.0
 	var bob := 0.0
+	# Per-voyage stats for end-of-round awards.
+	var n_patched := 0
+	var n_pumps := 0
+	var n_hits := 0
+	var n_shoves := 0
+	var n_sabotage := 0
+	var helm_time := 0.0
+	var lookout_time := 0.0
+	var parrot_time := 0.0
 
 
 # --- State ------------------------------------------------------------------
-var font: Font
-var shake_off := Vector2.ZERO
+var sfx: Node
+var view: Node
+var paused := false
+var awards: Array = []
+var tips_shown := false
+var tip_step := 0
+var tip_timer := 0.0
 var phase: Phase = Phase.LOBBY
 var mode := "chaos"  # "chaos" or "mutiny"
 var sailors: Array[Sailor] = []
@@ -137,9 +151,13 @@ var stats := {}
 
 
 func _ready() -> void:
-	font = ThemeDB.fallback_font
 	randomize()
 	_reset_stations()
+	sfx = preload("res://scripts/sfx.gd").new()
+	add_child(sfx)
+	view = preload("res://scripts/view.gd").new()
+	add_child(view)
+	view.setup(self)
 
 
 # ============================================================================
@@ -235,10 +253,18 @@ func _process(delta: float) -> void:
 		Phase.REVEAL:
 			_update_reveal(delta)
 		Phase.VOYAGE:
-			_update_voyage(delta)
+			if _sys_pressed("start") or _sys_pressed("back"):
+				paused = not paused
+				sfx.play("creak", -6.0)
+			elif paused and _sys_pressed("mode"):
+				paused = false
+				phase = Phase.LOBBY
+			elif not paused:
+				_update_voyage(delta)
 		Phase.END:
 			_update_end(delta)
-	queue_redraw()
+	sfx.set_storm(1.0 if event == "storm" and phase == Phase.VOYAGE and not paused else 0.0)
+	view.update(delta)
 
 
 func _update_lobby() -> void:
@@ -249,11 +275,14 @@ func _update_lobby() -> void:
 			s.device = id
 			sailors.append(s)
 			_reindex()
+			sfx.play("join")
+			_rumble(id, 0.4, 0.2, 0.15)
 		elif _pressed(id, "spc") and taken != null:
 			sailors.erase(taken)
 			_reindex()
 	if _sys_pressed("mode"):
 		mode = "mutiny" if mode == "chaos" else "chaos"
+		sfx.play("bell", -10.0, 1.5 if mode == "mutiny" else 1.0)
 	if _sys_pressed("start") and sailors.size() >= 1:
 		start_game()
 
@@ -307,6 +336,7 @@ func _reset_stations() -> void:
 		stations[k]["jam"] = 0.0
 		stations[k]["fix"] = 0.0
 		stations[k]["charge"] = 0.0
+		stations[k]["stand"] = Vector2(-36, 0) if k == "sails" else Vector2.ZERO
 
 
 func start_game() -> void:
@@ -332,6 +362,10 @@ func start_game() -> void:
 	effects.clear()
 	shake = 0.0
 	stats = {"time": 0.0, "patched": 0, "rocks_hit": 0, "shots": 0, "overboard": 0}
+	awards = []
+	paused = false
+	tip_step = 0
+	tip_timer = 1.0
 	var n := sailors.size()
 	for s in sailors:
 		s.alive = true
@@ -343,6 +377,14 @@ func start_game() -> void:
 		s.act_hold = 0.0
 		s.spc_hold = 0.0
 		s.stun = 0.0
+		s.n_patched = 0
+		s.n_pumps = 0
+		s.n_hits = 0
+		s.n_shoves = 0
+		s.n_sabotage = 0
+		s.helm_time = 0.0
+		s.lookout_time = 0.0
+		s.parrot_time = 0.0
 		var col := s.idx % 4
 		var row := s.idx / 4
 		s.pos = Vector2(260 + col * 130, SHIP_CY - 40 + row * 80)
@@ -361,6 +403,7 @@ func start_game() -> void:
 	else:
 		phase = Phase.VOYAGE
 		_say("Set sail! Shout at each other!")
+	sfx.play("bell")
 
 
 # ============================================================================
@@ -369,9 +412,7 @@ func start_game() -> void:
 
 func _update_voyage(delta: float) -> void:
 	stats["time"] += delta
-	if _sys_pressed("back"):
-		phase = Phase.LOBBY
-		return
+	_update_tips(delta)
 	_update_wind(delta)
 	_update_events(delta)
 	for s in sailors:
@@ -398,7 +439,7 @@ func _update_voyage(delta: float) -> void:
 		else:
 			_finish("SHIP HAPPENED. YOU SANK.", sub)
 	elif distance >= GOAL_DIST:
-		var sub2 := "Made port in %.0f seconds with %d rocks to the face." % [stats["time"], stats["rocks_hit"]]
+		var sub2 := "Made port in %.0f seconds with %d rock%s to the face." % [stats["time"], stats["rocks_hit"], "" if stats["rocks_hit"] == 1 else "s"]
 		if mode == "mutiny":
 			sub2 = "The traitor%s %s. " % ["s were" if _traitor_names().contains(",") else " was", _traitor_names()] + sub2
 		_finish("LAND HO! YOU MADE IT. SOMEHOW.", sub2)
@@ -408,6 +449,8 @@ func _finish(title: String, sub: String) -> void:
 	end_title = title
 	end_sub = sub
 	phase = Phase.END
+	_compute_awards()
+	sfx.play("bell", 0.0, 0.8 if title.begins_with("THE") or title.contains("SANK") else 1.2)
 	for k in stations:
 		stations[k]["manned"] = -1
 
@@ -449,6 +492,8 @@ func _update_events(delta: float) -> void:
 						s.vel += Vector2(randf_range(-80, 80), dir * 380)
 				water = min(100.0, water + 2.0)
 				shake = 6.0
+				sfx.play("wave")
+				_rumble_all(0.5, 0.3, 0.4)
 				_float_text(Vector2(W * 0.5, SHIP_CY + dir * -150), "ROGUE WAVE!", Color("bde0fe"))
 			if event_time <= 0:
 				_end_event("The storm passes.")
@@ -461,6 +506,8 @@ func _update_events(delta: float) -> void:
 						_spawn_tentacle()
 					_say("KRAKEN! Man the cannons!")
 					shake = 8.0
+					sfx.play("splash", 2.0, 0.6)
+					_rumble_all(0.3, 0.8, 0.5)
 			elif tentacles.is_empty():
 				_end_event("The kraken sulks back into the deep.")
 			elif event_time <= 0:
@@ -500,9 +547,20 @@ func _start_event(e: String) -> void:
 
 func _end_event(msg: String) -> void:
 	event = ""
-	next_event = randf_range(14.0, 22.0)
+	# Calm spells get shorter as the voyage goes on and with bigger crews.
+	next_event = randf_range(14.0, 22.0) * (1.0 - 0.35 * _heat()) / _crew_factor()
 	if msg != "":
 		_say(msg)
+
+
+## 0 at the harbor, 1 at port: hazards ramp up as the voyage goes on.
+func _heat() -> float:
+	return clamp(distance / GOAL_DIST, 0.0, 1.0)
+
+
+## More sailors means more hands, so the sea fights back harder.
+func _crew_factor() -> float:
+	return 0.8 + 0.07 * _alive_count()
 
 
 func _alive_count() -> int:
@@ -519,6 +577,12 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 	s.bob += delta
 	s.sabotage_cd = max(0.0, s.sabotage_cd - delta)
 	s.shove_cd = max(0.0, s.shove_cd - delta)
+	if s.station == "helm":
+		s.helm_time += delta
+	elif s.station == "lookout":
+		s.lookout_time += delta
+	if _parrot_on(s):
+		s.parrot_time += delta
 	var mv := _move(s.device)
 	if _parrot_on(s):
 		mv = -mv
@@ -572,6 +636,8 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 			if leak["patch"] >= PATCH_TIME:
 				leaks.erase(leak)
 				stats["patched"] += 1
+				s.n_patched += 1
+				sfx.play("patch")
 				_float_text(leak["pos"], "PATCHED!", Color("caffbf"))
 		else:
 			var st2 := _nearest_station(s.pos)
@@ -580,6 +646,7 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 				if stations[st2]["fix"] >= UNJAM_TIME:
 					stations[st2]["jam"] = 0.0
 					stations[st2]["fix"] = 0.0
+					sfx.play("patch", 0.0, 0.7)
 					_float_text(stations[st2]["pos"], "UNJAMMED!", Color("caffbf"))
 	else:
 		s.act_hold = 0.0
@@ -633,7 +700,8 @@ func _take_station(s: Sailor, st: String) -> void:
 	s.station = st
 	stations[st]["manned"] = s.idx
 	stations[st]["charge"] = 0.0
-	s.pos = stations[st]["pos"]
+	s.pos = stations[st]["pos"] + stations[st]["stand"]
+	sfx.play("creak", -10.0, 1.6)
 
 
 func _leave_station(s: Sailor) -> void:
@@ -652,10 +720,14 @@ func _tap_special(s: Sailor) -> void:
 	if mode == "mutiny":
 		s.accuse = -1 if s.accuse == o.idx else o.idx
 		if s.accuse >= 0:
+			sfx.play("shove", -4.0, 0.7)
 			_float_text(s.pos + Vector2(0, -40), "P%d accuses P%d!" % [s.idx + 1, o.idx + 1], s.color)
 		_check_votes()
 	elif s.shove_cd <= 0:
 		s.shove_cd = 1.0
+		s.n_shoves += 1
+		sfx.play("shove")
+		_rumble(o.device, 0.6, 0.4, 0.2)
 		var dir := (o.pos - s.pos).normalized()
 		o.vel += dir * 560.0
 		o.stun = 0.35
@@ -668,10 +740,12 @@ func _try_sabotage(s: Sailor) -> void:
 	if not s.traitor or s.sabotage_cd > 0:
 		return
 	s.sabotage_cd = SABOTAGE_COOLDOWN
+	s.n_sabotage += 1
 	var st := s.station if s.station != "" else _nearest_station(s.pos)
 	if st != "":
 		stations[st]["jam"] = 1.0
 		stations[st]["fix"] = 0.0
+		sfx.play("jam")
 		var m: int = stations[st]["manned"]
 		if m >= 0:
 			_leave_station(sailors[m])
@@ -704,6 +778,7 @@ func _throw_overboard(target: Sailor) -> void:
 		s.accuse = -1
 	_effect("splash", Vector2(target.pos.x, SHIP_CY - HULL_HALF - 30), 1.0)
 	shake = 6.0
+	sfx.play("splash", 3.0)
 	if target.traitor:
 		_say("P%d walks the plank... and WAS A TRAITOR!" % (target.idx + 1))
 	else:
@@ -726,20 +801,24 @@ func _throw_overboard(target: Sailor) -> void:
 
 func _operate_station(s: Sailor, mv: Vector2, delta: float) -> void:
 	var st: Dictionary = stations[s.station]
-	s.pos = st["pos"]
+	s.pos = st["pos"] + st["stand"]
 	match s.station:
 		"sails":
 			trim = clamp(trim - mv.y * 0.55 * delta, 0.0, 1.0)
 		"pump":
 			if _pressed(s.device, "act"):
 				water = max(0.0, water - PUMP_AMOUNT)
+				s.n_pumps += 1
+				sfx.play("pump", -6.0)
 				_effect("pump", st["pos"], 0.25)
 		"cannon_top", "cannon_bot":
 			if _down(s.device, "act"):
 				st["charge"] = min(1.0, st["charge"] + delta * 1.6)
 			elif _released(s.device, "act"):
 				if st["charge"] >= 0.5:
-					_fire_cannon(s.station)
+					if _fire_cannon(s.station):
+						s.n_hits += 1
+					_rumble(s.device, 0.3, 0.7, 0.25)
 				st["charge"] = 0.0
 
 
@@ -754,11 +833,12 @@ func _station_manned(k: String) -> bool:
 	return stations[k]["manned"] >= 0
 
 
-func _fire_cannon(k: String) -> void:
+func _fire_cannon(k: String) -> bool:
 	var side := -1 if k == "cannon_top" else 1
 	var origin: Vector2 = stations[k]["pos"] + Vector2(0, side * 26)
 	stats["shots"] += 1
 	shake = max(shake, 3.0)
+	sfx.play("boom", -2.0)
 	var target = null
 	var best := 99999.0
 	for tn in tentacles:
@@ -773,9 +853,12 @@ func _fire_cannon(k: String) -> void:
 		_effect("boom", hit, 0.5)
 		tentacles.erase(target)
 		_float_text(hit, "BOOM!", Color("ffd166"))
+		sfx.play("splash", -2.0, 0.8)
+		return true
 	else:
 		_effect("shot", origin, 0.25, origin + Vector2(randf_range(-60, 60), side * 260))
 		_float_text(origin + Vector2(0, side * 40), "splash...", Color("bde0fe"))
+		return false
 
 
 # --- Ship, rocks, leaks -----------------------------------------------------
@@ -802,6 +885,7 @@ func _update_rocks(delta: float) -> void:
 	rock_timer -= delta
 	if rock_timer <= 0:
 		rock_timer = randf_range(0.8, 1.5) if event == "reef" else randf_range(3.2, 5.0)
+		rock_timer *= (1.0 - 0.3 * _heat()) / _crew_factor()
 		var r := randf_range(22, 42)
 		rocks.append({"x": W + 520.0, "wy": ship_y + randf_range(-240, 240), "r": r, "seed": randf()})
 	var scroll := 60.0 + 150.0 * speed
@@ -821,6 +905,8 @@ func _update_rocks(delta: float) -> void:
 			water = min(100.0, water + 6.0)
 			shake = 12.0
 			_effect("boom", Vector2(clamp(rx, STERN_X, BOW_TIP_X), sy), 0.6)
+			sfx.play("crunch", 2.0)
+			_rumble_all(1.0, 1.0, 0.45)
 			_say("CRUNCH! We hit a rock!")
 			var near_x: float = clamp(rx, STERN_X + 40, BOW_BASE_X - 20)
 			for i in 2:
@@ -828,6 +914,7 @@ func _update_rocks(delta: float) -> void:
 
 
 func _add_leak(p: Vector2) -> void:
+	sfx.play("splash", -8.0, 1.4)
 	leaks.append({"pos": _clamp_deck(p), "patch": 0.0, "age": 0.0})
 	_effect("spray", _clamp_deck(p), 0.6)
 
@@ -849,6 +936,7 @@ func _update_tentacles(delta: float) -> void:
 			_add_leak(p)
 			shake = max(shake, 7.0)
 			_effect("boom", p, 0.35)
+			sfx.play("crunch", -3.0, 0.8)
 			for s in sailors:
 				if s.alive and s.station == "" and s.pos.distance_to(p) < 60:
 					s.vel += (s.pos - p).normalized() * 420.0
@@ -887,6 +975,7 @@ func _parrot_leave() -> void:
 	if parrot.is_empty():
 		return
 	parrot["state"] = "leave"
+	sfx.play("squawk", 0.0, 1.3)
 	parrot["text"] = "BRAWK! FINE!"
 	parrot["text_t"] = 1.5
 
@@ -925,6 +1014,7 @@ func _update_parrot(delta: float) -> void:
 				parrot["state"] = "perch"
 				parrot["perch_t"] = 9.0
 				_float_text(target.pos + Vector2(0, -50), "CONTROLS SCRAMBLED!", Color("e9ff70"))
+				sfx.play("squawk")
 		"perch":
 			parrot["pos"] = target.pos + Vector2(0, -24)
 			parrot["perch_t"] -= delta
@@ -936,6 +1026,7 @@ func _update_parrot(delta: float) -> void:
 					lines.append_array(PARROT_MUTINY_LINES)
 				parrot["text"] = lines[randi() % lines.size()]
 				parrot["text_t"] = 2.0
+				sfx.play("squawk", -3.0)
 			if parrot["perch_t"] <= 0:
 				var nt2 := _random_alive(target.idx)
 				if nt2 != null:
@@ -973,64 +1064,8 @@ func _say(msg: String) -> void:
 
 
 # ============================================================================
-# Drawing
+# Geometry shared with the renderer
 # ============================================================================
-
-func _draw() -> void:
-	shake_off = Vector2.ZERO
-	if shake > 0:
-		shake_off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	draw_set_transform(shake_off)
-	_draw_sea()
-	if phase == Phase.LOBBY:
-		draw_set_transform(Vector2(0, 250))
-		_draw_ship()
-		draw_set_transform(Vector2.ZERO)
-		_draw_lobby()
-		return
-	_draw_kraken_warning()
-	_draw_rocks()
-	_draw_ship()
-	_draw_tentacles()
-	_draw_sailors()
-	_draw_parrot()
-	_draw_effects()
-	_draw_fog()
-	_draw_storm()
-	draw_set_transform(Vector2.ZERO)
-	_draw_station_panels()
-	_draw_hud()
-	if phase == Phase.REVEAL:
-		_draw_reveal()
-	elif phase == Phase.END:
-		_draw_end()
-
-
-func _txt(s: String, c: Vector2, size: int = 20, col: Color = Color.WHITE, outline: int = 5) -> void:
-	var w := 1400.0
-	var p := Vector2(c.x - w * 0.5, c.y)
-	if outline > 0:
-		draw_string_outline(font, p, s, HORIZONTAL_ALIGNMENT_CENTER, w, size, outline, Color(0, 0, 0, 0.8))
-	draw_string(font, p, s, HORIZONTAL_ALIGNMENT_CENTER, w, size, col)
-
-
-func _draw_sea() -> void:
-	var deep := Color("12355b")
-	if event == "storm":
-		deep = Color("0b1f33")
-	draw_rect(Rect2(-40, -40, W + 80, H + 80), deep)
-	var wave_col := Color(1, 1, 1, 0.08)
-	for row in range(-1, 14):
-		var y := fposmod(row * 60.0 - ship_y, 60.0 * 14.0) - 40.0
-		for i in range(-1, 12):
-			var x := fposmod(i * 130.0 + row * 47.0 - wave_scroll, 130.0 * 12.0) - 80.0
-			draw_arc(Vector2(x, y), 18.0, PI * 1.15, PI * 1.85, 8, wave_col, 2.0)
-	# Wake behind the stern.
-	for i in 6:
-		var a := 0.12 - i * 0.018
-		draw_line(Vector2(STERN_X - 10 - i * 20, SHIP_CY - 40 - i * 10), Vector2(STERN_X - 30 - i * 20, SHIP_CY - 50 - i * 12), Color(1, 1, 1, a), 3.0)
-		draw_line(Vector2(STERN_X - 10 - i * 20, SHIP_CY + 40 + i * 10), Vector2(STERN_X - 30 - i * 20, SHIP_CY + 50 + i * 12), Color(1, 1, 1, a), 3.0)
-
 
 func _hull_points(grow: float = 0.0) -> PackedVector2Array:
 	var top := SHIP_CY - HULL_HALF - grow
@@ -1043,369 +1078,73 @@ func _hull_points(grow: float = 0.0) -> PackedVector2Array:
 	])
 
 
-func _draw_ship() -> void:
-	var sink := water / 100.0
-	draw_colored_polygon(_hull_points(14.0), Color("3b2412"))
-	draw_colored_polygon(_hull_points(0.0), Color("9a6a3a").lerp(Color("4d6f85"), clamp((sink - 0.4) * 0.8, 0.0, 0.5)))
-	# Planks.
-	for i in range(1, 9):
-		var y := SHIP_CY - HULL_HALF + i * (HULL_HALF * 2.0 / 9.0)
-		var x_end := BOW_BASE_X + (BOW_TIP_X - BOW_BASE_X) * (1.0 - absf(y - SHIP_CY) / HULL_HALF)
-		draw_line(Vector2(STERN_X + 6, y), Vector2(x_end - 6, y), Color(0, 0, 0, 0.18), 2.0)
-	# Water sloshing on deck.
-	if water > 1.0:
-		var wcol := Color(0.25, 0.55, 0.85, 0.04 + sink * 0.32)
-		draw_colored_polygon(_hull_points(-6.0), wcol)
-		for i in 5:
-			var wx := fposmod(t * 40.0 + i * 170.0, BOW_BASE_X - STERN_X) + STERN_X
-			draw_arc(Vector2(wx, SHIP_CY + sin(t + i) * 70.0), 14.0 + sink * 10.0, 0, PI, 10, Color(1, 1, 1, 0.15 + sink * 0.2), 2.0)
-	# Leaks.
-	for l in leaks:
-		var p: Vector2 = l["pos"]
-		draw_circle(p, 13.0, Color("1a0f08"))
-		draw_arc(p, 13.0 + fmod(l["age"] * 20.0, 10.0), 0, TAU, 16, Color(0.6, 0.85, 1.0, 0.6), 2.0)
-		for k in 4:
-			var ang: float = l["age"] * 3.0 + k * TAU / 4.0
-			draw_circle(p + Vector2(cos(ang), sin(ang)) * 8.0, 2.5, Color("bde0fe"))
-		if l["patch"] > 0:
-			draw_arc(p, 20.0, -PI / 2, -PI / 2 + TAU * l["patch"] / PATCH_TIME, 24, Color("caffbf"), 4.0)
-	_draw_stations()
-
-
-func _draw_stations() -> void:
-	for k in stations:
-		var st: Dictionary = stations[k]
-		var p: Vector2 = st["pos"]
-		var manned: bool = st["manned"] >= 0
-		draw_circle(p, STATION_RADIUS - 6, Color(0, 0, 0, 0.12))
-		match k:
-			"helm":
-				var rot := ship_vy * 0.01 + t * 0.0
-				draw_circle(p, 22, Color("5a3a1c"))
-				draw_arc(p, 22, 0, TAU, 24, Color("2b1a0b"), 4.0)
-				for i in 8:
-					var a := rot + i * TAU / 8.0
-					draw_line(p, p + Vector2(cos(a), sin(a)) * 30.0, Color("2b1a0b"), 3.0)
-			"pump":
-				draw_rect(Rect2(p - Vector2(16, 16), Vector2(32, 32)), Color("6b7b8c"))
-				var pump_y := -10.0 if fmod(t, 0.5) < 0.25 and manned else 0.0
-				draw_line(p, p + Vector2(26, -12 + pump_y), Color("2b2b2b"), 5.0)
-			"cannon_top", "cannon_bot":
-				var side := -1.0 if k == "cannon_top" else 1.0
-				draw_rect(Rect2(p - Vector2(14, 12), Vector2(28, 24)), Color("3b2412"))
-				draw_line(p, p + Vector2(0, side * 34), Color("2b2b2b"), 14.0)
-				draw_circle(p, 10, Color("2b2b2b"))
-				if st["charge"] > 0:
-					draw_arc(p, 30, -PI / 2, -PI / 2 + TAU * st["charge"], 24, Color("ffd166") if st["charge"] >= 0.5 else Color("ff6b6b"), 4.0)
-			"sails":
-				var sail_ang := lerpf(-1.1, 1.1, trim)
-				var dir := Vector2(sin(sail_ang), cos(sail_ang))
-				draw_line(p - dir * 110, p + dir * 110, Color("3b2412"), 6.0)
-				var belly := Vector2(-dir.y, dir.x) * (14.0 + speed * 26.0)
-				var pts := PackedVector2Array()
-				for i in 11:
-					var f := i / 10.0
-					pts.append(p - dir * 100 + dir * 200 * f + belly * sin(f * PI))
-				draw_colored_polygon(pts, Color(0.96, 0.93, 0.85, 0.85))
-				draw_circle(p, 12, Color("5a3a1c"))
-			"lookout":
-				draw_circle(p, 24, Color("5a3a1c"))
-				draw_arc(p, 24, 0, TAU, 24, Color("2b1a0b"), 3.0)
-		if st["jam"] > 0:
-			_draw_x(p, 18, Color("ff3b3b"))
-			if st["fix"] > 0:
-				draw_arc(p, 34, -PI / 2, -PI / 2 + TAU * st["fix"] / UNJAM_TIME, 24, Color("caffbf"), 4.0)
-		var label: String = STATION_INFO[k]["label"]
-		if st["jam"] > 0:
-			label += " (JAMMED)"
-		var ly := p.y + (46.0 if k != "cannon_top" else -40.0)
-		if k == "cannon_bot":
-			ly = p.y - 34.0
-		_txt(label, Vector2(p.x, ly), 13, Color(1, 1, 1, 0.85) if not manned else Color("ffd166"), 3)
-
-
-func _draw_x(p: Vector2, r: float, c: Color) -> void:
-	draw_line(p + Vector2(-r, -r), p + Vector2(r, r), c, 5.0)
-	draw_line(p + Vector2(r, -r), p + Vector2(-r, r), c, 5.0)
-
-
-func _draw_rocks() -> void:
-	for rock in rocks:
-		var p := Vector2(rock["x"], rock["wy"] - ship_y + SHIP_CY)
-		var r: float = rock["r"]
-		var pts := PackedVector2Array()
-		for i in 9:
-			var a := i * TAU / 9.0
-			var jitter := 0.75 + 0.35 * sin(rock["seed"] * 50.0 + i * 2.3)
-			pts.append(p + Vector2(cos(a), sin(a)) * r * jitter)
-		draw_circle(p, r * 1.25, Color(1, 1, 1, 0.12))
-		draw_colored_polygon(pts, Color("5c5f66"))
-		draw_circle(p + Vector2(-r * 0.25, -r * 0.25), r * 0.3, Color("7d818a"))
-
-
-func _draw_kraken_warning() -> void:
-	if event != "kraken" or kraken_warn <= 0 or not _station_manned("lookout"):
-		return
-	for i in 14:
-		var a := i * 0.9 + t * 2.0
-		var p := Vector2(STERN_X + fposmod(i * 83.0, BOW_BASE_X - STERN_X), SHIP_CY + (-1 if i % 2 == 0 else 1) * (HULL_HALF + 30 + sin(a) * 20))
-		draw_arc(p, 6 + fmod(t * 8 + i, 6), 0, TAU, 12, Color(0.8, 0.6, 1.0, 0.6), 2.0)
-
-
-func _draw_tentacles() -> void:
-	for tn in tentacles:
-		var side: float = tn["side"]
-		var base := Vector2(tn["x"], SHIP_CY + side * (HULL_HALF + 110))
-		var tip := Vector2(tn["x"] + 30, SHIP_CY + side * (HULL_HALF - 40))
-		var raise: float = clamp(1.0 - tn["slam"] / 1.2, 0.0, 1.0)
-		var segs := 14
-		var prev_p := base
-		for i in range(1, segs + 1):
-			var f := float(i) / segs
-			var p := base.lerp(tip, f)
-			p.x += sin(tn["phase"] * 3.0 + f * 5.0) * 18.0 * f
-			p.y -= side * raise * 30.0 * f
-			var w := lerpf(26.0, 8.0, f)
-			draw_line(prev_p, p, Color("8e3b8f"), w)
-			draw_circle(p, w * 0.5, Color("8e3b8f"))
-			if i % 3 == 0:
-				draw_circle(p + Vector2(w * 0.2, 0), w * 0.18, Color("f6c1f0"))
-			prev_p = p
-
-
-func _draw_sailors() -> void:
-	for s in sailors:
-		if not s.alive:
-			continue
-		var p := s.pos + Vector2(0, sin(s.bob * 10.0) * 1.5 if _move(s.device) != Vector2.ZERO else 0.0)
-		draw_circle(p + Vector2(0, 6), 17, Color(0, 0, 0, 0.25))
-		draw_circle(p, 17, s.color.darkened(0.45))
-		draw_circle(p, 14, s.color)
-		# Bandana knot points away from facing direction.
-		var back := -s.face
-		draw_colored_polygon(PackedVector2Array([p + back * 12 + Vector2(-back.y, back.x) * 6, p + back * 24, p + back * 12 - Vector2(-back.y, back.x) * 6]), s.color.darkened(0.3))
-		# Eyes.
-		var side := Vector2(-s.face.y, s.face.x)
-		for e in [-1.0, 1.0]:
-			var ep: Vector2 = p + s.face * 6 + side * e * 5
-			draw_circle(ep, 3.6, Color.WHITE)
-			draw_circle(ep + s.face * 1.4, 1.8, Color.BLACK)
-		_txt("P%d" % (s.idx + 1), p + Vector2(0, -24), 14, s.color, 4)
-		# Special hold ring (shown for everyone in Mutiny so it gives nothing away).
-		if mode == "mutiny" and s.spc_hold > 0.4 and not s.spc_fired:
-			draw_arc(p, 24, -PI / 2, -PI / 2 + TAU * clamp(s.spc_hold / SABOTAGE_TIME, 0, 1), 24, Color(1, 1, 1, 0.7), 3.0)
-		# Accusation pips.
-		if mode == "mutiny":
-			var votes := 0
-			for o in sailors:
-				if o.alive and o.accuse == s.idx:
-					votes += 1
-			for v in votes:
-				_draw_skull(p + Vector2(-10 * (votes - 1) + v * 20, -46))
-		if s.stun > 0:
-			for k in 3:
-				var a := t * 8.0 + k * TAU / 3.0
-				draw_circle(p + Vector2(cos(a) * 14, -18 + sin(a) * 4), 3, Color("ffd166"))
-
-
-func _draw_skull(p: Vector2) -> void:
-	draw_circle(p, 7, Color.WHITE)
-	draw_circle(p + Vector2(-2.5, -1), 1.8, Color.BLACK)
-	draw_circle(p + Vector2(2.5, -1), 1.8, Color.BLACK)
-	draw_rect(Rect2(p + Vector2(-3, 4), Vector2(6, 3)), Color.WHITE)
-
-
-func _draw_parrot() -> void:
-	if parrot.is_empty():
-		return
-	var p: Vector2 = parrot["pos"]
-	var flap := sin(t * 20.0) * 6.0 if parrot["state"] != "perch" else sin(t * 3.0) * 2.0
-	var tilt := sin(t * 2.3) * 0.4  # it's drunk
-	draw_set_transform(p, tilt)
-	draw_colored_polygon(PackedVector2Array([Vector2(-8, 0), Vector2(-18, -8 - flap), Vector2(-2, -4)]), Color("2ec4b6"))
-	draw_colored_polygon(PackedVector2Array([Vector2(8, 0), Vector2(18, -8 - flap), Vector2(2, -4)]), Color("2ec4b6"))
-	draw_circle(Vector2.ZERO, 9, Color("b388eb"))
-	draw_colored_polygon(PackedVector2Array([Vector2(-3, 8), Vector2(0, 18), Vector2(3, 8)]), Color("ff9f1c"))
-	draw_circle(Vector2(0, -8), 6, Color("b388eb"))
-	draw_colored_polygon(PackedVector2Array([Vector2(4, -9), Vector2(11, -6), Vector2(4, -5)]), Color("ffbf69"))
-	draw_circle(Vector2(1, -10), 1.6, Color.BLACK)
-	draw_set_transform(shake_off)
-	if parrot["text_t"] > 0:
-		_txt(parrot["text"], p + Vector2(0, -26), 15, Color("e9ff70"), 5)
-
-
-func _draw_effects() -> void:
-	for e in effects:
-		var f: float = e["t"] / e["life"]
-		var p: Vector2 = e["pos"]
-		match e["kind"]:
-			"boom":
-				draw_circle(p, 10 + 40 * f, Color(1, 0.75, 0.3, 0.7 * (1 - f)))
-				draw_circle(p, 6 + 22 * f, Color(1, 1, 0.8, 0.8 * (1 - f)))
-			"spray", "splash":
-				for k in 8:
-					var a := k * TAU / 8.0
-					draw_circle(p + Vector2(cos(a), sin(a)) * 30 * f, 4 * (1 - f) + 1, Color(0.75, 0.9, 1, 1 - f))
-			"pump":
-				draw_circle(p + Vector2(30, -10 - 30 * f), 5 * (1 - f) + 2, Color(0.6, 0.85, 1, 1 - f))
-			"shot":
-				draw_line(p, p.lerp(e["to"], min(1.0, f * 2.0)), Color(1, 0.9, 0.6, 1 - f), 4.0)
-			"text":
-				_txt(e["text"], p + Vector2(0, -30 * f), 16, Color(e["color"], 1 - f * f), 4)
-
-
-func _draw_fog() -> void:
-	var looking := _station_manned("lookout")
-	var alpha := 0.18 if looking else 0.94
-	for i in 6:
-		var x := FOG_X - 60 + i * 12
-		draw_rect(Rect2(x, -40, 12, H + 80), Color(0.78, 0.82, 0.86, alpha * (i + 1) / 7.0))
-	draw_rect(Rect2(FOG_X + 12, -40, W - FOG_X + 60, H + 80), Color(0.78, 0.82, 0.86, alpha))
-	if looking:
-		# The lookout's long-range view: markers for rocks still beyond the horizon.
-		for rock in rocks:
-			if rock["x"] > W:
-				var sy: float = clamp(rock["wy"] - ship_y + SHIP_CY, 70.0, H - 20.0)
-				var dist: float = (rock["x"] - W) / 10.0
-				draw_colored_polygon(PackedVector2Array([Vector2(W - 6, sy), Vector2(W - 26, sy - 10), Vector2(W - 26, sy + 10)]), Color("ff6b6b"))
-				_txt("ROCK %dm" % int(dist), Vector2(W - 70, sy + 5), 12, Color("ff6b6b"), 3)
-	else:
-		_txt("FOG", Vector2(FOG_X + 85, SHIP_CY - 10), 30, Color(0.4, 0.45, 0.5, 0.9), 0)
-		_txt("(nobody on lookout)", Vector2(FOG_X + 85, SHIP_CY + 16), 13, Color(0.4, 0.45, 0.5, 0.9), 0)
-
-
-func _draw_storm() -> void:
-	if event != "storm":
-		return
-	draw_rect(Rect2(-40, -40, W + 80, H + 80), Color(0.02, 0.04, 0.1, 0.28))
-	for i in 70:
-		var x := fposmod(i * 97.3 - t * 300.0, W + 200) - 100
-		var y := fposmod(i * 53.1 + t * 900.0, H + 100) - 50
-		draw_line(Vector2(x, y), Vector2(x - 6, y + 18), Color(0.7, 0.8, 1.0, 0.35), 1.5)
-	if fmod(t, 6.0) < 0.08:
-		draw_rect(Rect2(-40, -40, W + 80, H + 80), Color(1, 1, 1, 0.35))
-
-
-## Hidden information: each gauge only appears while someone mans that station.
-func _draw_station_panels() -> void:
-	if _station_manned("sails"):
-		var p := Vector2(530, SHIP_CY + HULL_HALF + 62)
-		draw_rect(Rect2(p - Vector2(110, 22), Vector2(220, 44)), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(p - Vector2(100, 4), Vector2(200, 8)), Color(1, 1, 1, 0.25))
-		var wx := p.x - 100 + 200 * wind
-		var tx := p.x - 100 + 200 * trim
-		draw_colored_polygon(PackedVector2Array([Vector2(wx, p.y - 6), Vector2(wx - 8, p.y - 18), Vector2(wx + 8, p.y - 18)]), Color("8ecae6"))
-		draw_rect(Rect2(Vector2(tx - 3, p.y - 8), Vector2(6, 16)), Color("ffd166"))
-		_txt("WIND (blue) vs SAIL TRIM (gold)", p + Vector2(0, 18), 11, Color.WHITE, 0)
-	if _station_manned("pump"):
-		var p2: Vector2 = stations["pump"]["pos"] + Vector2(-70, 0)
-		draw_rect(Rect2(p2 - Vector2(14, 60), Vector2(28, 120)), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(p2 + Vector2(-10, 56 - 112 * water / 100.0), Vector2(20, 112 * water / 100.0)), Color("3fa7d6"))
-		_txt("%d%%" % int(water), p2 + Vector2(0, -66), 13, Color.WHITE, 3)
-	if _station_manned("lookout") and event == "kraken" and kraken_warn > 0:
-		_txt("BUBBLES BELOW... KRAKEN INCOMING!", stations["lookout"]["pos"] + Vector2(-60, -60), 15, Color("cdb4ff"), 4)
-	# Station hints for whoever is manning.
-	for k in stations:
-		var m: int = stations[k]["manned"]
-		if m >= 0:
-			_txt(STATION_INFO[k]["hint"], stations[k]["pos"] + Vector2(0, 62 if k != "cannon_top" else -58), 11, Color(1, 1, 1, 0.7), 3)
-
-
-func _draw_hud() -> void:
-	draw_rect(Rect2(0, 0, W, 54), Color(0, 0, 0, 0.45))
-	# Voyage progress.
-	var bx := 220.0
-	var bw := 840.0
-	draw_rect(Rect2(bx, 20, bw, 12), Color(1, 1, 1, 0.15))
-	draw_rect(Rect2(bx, 20, bw * clamp(distance / GOAL_DIST, 0, 1), 12), Color("59cd90"))
-	draw_circle(Vector2(bx + bw * clamp(distance / GOAL_DIST, 0, 1), 26), 8, Color("9a6a3a"))
-	_txt("PORT", Vector2(bx + bw + 30, 32), 14, Color("59cd90"), 3)
-	_txt("SHIP HAPPENS", Vector2(105, 33), 18, Color("ffd166"), 4)
-	var mode_label := "MUTINY MODE" if mode == "mutiny" else "CHAOS CREW"
-	_txt(mode_label, Vector2(W - 80, 33), 13, Color("ff9f9f") if mode == "mutiny" else Color("8ecae6"), 3)
-	if water > 60.0:
-		_txt("WE'RE TAKING ON WATER!", Vector2(W * 0.5, 80), 20 + int(sin(t * 10.0) * 2.0), Color("ff6b6b"), 5)
-	if banner_time > 0:
-		var a: float = clamp(banner_time, 0.0, 1.0)
-		_txt(banner, Vector2(W * 0.5, 150), 26, Color(1, 1, 1, a), 6)
-	if phase == Phase.VOYAGE:
-		_txt("Walk: stick   ACT: grab station / patch leak / shoo parrot   SPECIAL tap: leave station, %s   ESC: lobby" % ("accuse" if mode == "mutiny" else "shove"), Vector2(W * 0.5, H - 12), 12, Color(1, 1, 1, 0.6), 3)
-
-
-func _draw_lobby() -> void:
-	draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.05, 0.1, 0.72))
-	_txt("SHIP HAPPENS", Vector2(W * 0.5, 110), 72, Color("ffd166"), 10)
-	_txt("one rickety ship  ·  one station each  ·  nobody sees the whole picture", Vector2(W * 0.5, 150), 20, Color.WHITE, 4)
-	# Mode selector.
-	var chaos_col := Color("8ecae6") if mode == "chaos" else Color(1, 1, 1, 0.35)
-	var mut_col := Color("ff9f9f") if mode == "mutiny" else Color(1, 1, 1, 0.35)
-	_txt("CHAOS CREW", Vector2(W * 0.5 - 150, 205), 26, chaos_col, 5)
-	_txt("MUTINY MODE", Vector2(W * 0.5 + 150, 205), 26, mut_col, 5)
-	var desc := "Co-op: keep the ship afloat and reach port." if mode == "chaos" else "One crewmate is a secret traitor. Accuse together to throw them overboard."
-	_txt(desc, Vector2(W * 0.5, 235), 16, Color(1, 1, 1, 0.85), 4)
-	_txt("[TAB / Select] switch mode", Vector2(W * 0.5, 260), 13, Color(1, 1, 1, 0.6), 3)
-	# Player slots.
-	for i in 8:
-		var col := i % 4
-		var row := i / 4
-		var c := Vector2(W * 0.5 - 330 + col * 220, 330 + row * 130)
-		var rect := Rect2(c - Vector2(100, 45), Vector2(200, 100))
-		if i < sailors.size():
-			var s: Sailor = sailors[i]
-			draw_rect(rect, Color(0.05, 0.1, 0.18, 0.9))
-			draw_rect(rect, Color(s.color, 0.25))
-			draw_rect(rect, s.color, false, 3.0)
-			draw_circle(c + Vector2(0, -8), 18, s.color.darkened(0.45))
-			draw_circle(c + Vector2(0, -8), 15, s.color)
-			_txt("P%d" % (i + 1), c + Vector2(0, 30), 18, Color.WHITE, 4)
-			_txt(_device_label(s.device), c + Vector2(0, 48), 11, Color(1, 1, 1, 0.8), 3)
-		else:
-			draw_rect(rect, Color(0.05, 0.1, 0.18, 0.85))
-			draw_rect(rect, Color(1, 1, 1, 0.2), false, 2.0)
-			_txt("press ACT to join", c + Vector2(0, 6), 14, Color(1, 1, 1, 0.45), 0)
-	var start_msg := "[SPACE / Start] set sail" if sailors.size() > 0 else "Join with: E (WASD)  ·  O (IJKL)  ·  . (Arrows)  ·  Numpad 9  ·  gamepad A"
-	_txt(start_msg, Vector2(W * 0.5, 620), 20, Color("ffd166") if sailors.size() > 0 else Color.WHITE, 5)
-	_txt("SPECIAL (Q / U / / / Numpad 7 / pad B) leaves the lobby", Vector2(W * 0.5, 650), 12, Color(1, 1, 1, 0.5), 3)
-	if banner_time > 0:
-		_txt(banner, Vector2(W * 0.5, 690), 16, Color("ff9f9f"), 4)
-
-
 func _device_label(id: String) -> String:
 	if id.begins_with("kb"):
 		return KB_SCHEMES[int(id.substr(2))]["name"]
 	return "Gamepad %d" % (int(id.substr(3)) + 1) if id.begins_with("pad") else id
 
 
-func _draw_reveal() -> void:
-	draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.02, 0.05, 1.0))
-	var s: Sailor = sailors[reveal_idx]
-	_txt("SECRET ORDERS", Vector2(W * 0.5, 130), 44, Color("ffd166"), 8)
-	_txt("Everyone except P%d: look away!" % (s.idx + 1), Vector2(W * 0.5, 200), 26, Color.WHITE, 5)
-	if s.act_hold > 0.15:
-		if s.traitor:
-			_txt("YOU ARE THE TRAITOR", Vector2(W * 0.5, 330), 52, Color("ff5a5f"), 8)
-			var mates: Array[String] = []
-			for o in sailors:
-				if o.traitor and o != s:
-					mates.append("P%d" % (o.idx + 1))
-			if not mates.is_empty():
-				_txt("Fellow traitor: %s" % ", ".join(mates), Vector2(W * 0.5, 380), 20, Color("ff9f9f"), 4)
-			_txt("Hold SPECIAL 2s: at a station to jam it, on open deck to drill a leak (15s cooldown).", Vector2(W * 0.5, 430), 18, Color.WHITE, 4)
-			_txt("Sink the ship. Don't get thrown overboard.", Vector2(W * 0.5, 460), 18, Color.WHITE, 4)
-		else:
-			_txt("YOU ARE LOYAL CREW", Vector2(W * 0.5, 330), 52, Color("59cd90"), 8)
-			_txt("Reach port. Watch for jammed stations and fresh leaks.", Vector2(W * 0.5, 410), 18, Color.WHITE, 4)
-			_txt("Tap SPECIAL next to a suspect to accuse. Majority vote = overboard.", Vector2(W * 0.5, 440), 18, Color.WHITE, 4)
-		_txt("Release ACT when you've read it.", Vector2(W * 0.5, 560), 16, Color(1, 1, 1, 0.6), 3)
-	else:
-		draw_circle(Vector2(W * 0.5, 360), 40, s.color)
-		_txt("P%d: hold ACT to peek at your role" % (s.idx + 1), Vector2(W * 0.5, 450), 24, s.color, 5)
-	_txt("%d / %d" % [reveal_idx + 1, sailors.size()], Vector2(W * 0.5, 660), 16, Color(1, 1, 1, 0.5), 0)
+# ============================================================================
+# Rumble, tips, awards
+# ============================================================================
+
+func _rumble(device: String, weak: float, strong: float, secs: float) -> void:
+	if device.begins_with("pad"):
+		Input.start_joy_vibration(int(device.substr(3)), weak, strong, secs)
 
 
-func _draw_end() -> void:
-	draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.6))
-	_txt(end_title, Vector2(W * 0.5, 300), 54, Color("ffd166"), 10)
-	_txt(end_sub, Vector2(W * 0.5, 360), 20, Color.WHITE, 5)
-	_txt("Leaks patched: %d   Rocks hit: %d   Cannon shots: %d   Overboard: %d" % [stats.get("patched", 0), stats.get("rocks_hit", 0), stats.get("shots", 0), stats.get("overboard", 0)], Vector2(W * 0.5, 410), 16, Color(1, 1, 1, 0.8), 4)
-	_txt("[SPACE / Start] back to the docks", Vector2(W * 0.5, 480), 20, Color("8ecae6"), 5)
+func _rumble_all(weak: float, strong: float, secs: float) -> void:
+	for s in sailors:
+		if s.alive:
+			_rumble(s.device, weak, strong, secs)
+
+
+const TIPS := [
+	"Walk up to a station and press ACT to take it.",
+	"Only the LOOKOUT can see through the fog. Call out the rocks!",
+	"Only the SAILS can read the wind. Match the gold mark to the blue one.",
+	"Leaks fill the ship. Hold ACT on a hole to patch it, mash ACT at the PUMP.",
+]
+
+
+## A few gentle tips during the first voyage of a session.
+func _update_tips(delta: float) -> void:
+	if tips_shown or tip_step >= TIPS.size():
+		return
+	tip_timer -= delta
+	if tip_timer <= 0:
+		_say(TIPS[tip_step])
+		tip_step += 1
+		tip_timer = 4.0
+		if tip_step >= TIPS.size():
+			tips_shown = true
+
+
+func _compute_awards() -> void:
+	awards = []
+	if sailors.size() < 2:
+		return
+	var defs := [
+		{"field": "n_patched", "title": "Duct Tape Legend", "why": "%d leaks patched", "min": 1, "color": Color("59cd90")},
+		{"field": "n_pumps", "title": "Bilge Rat", "why": "%d pump strokes", "min": 5, "color": Color("3fa7d6")},
+		{"field": "n_hits", "title": "Kraken's Nightmare", "why": "%d tentacles blasted", "min": 1, "color": Color("ffd166")},
+		{"field": "n_shoves", "title": "Professional Shover", "why": "%d crewmates shoved", "min": 2, "color": Color("ff9f43")},
+		{"field": "helm_time", "title": "Iron Grip", "why": "%d seconds at the helm", "min": 15, "color": Color("c9a227")},
+		{"field": "lookout_time", "title": "Eagle Eye", "why": "%d seconds on lookout", "min": 15, "color": Color("8ecae6")},
+		{"field": "parrot_time", "title": "Favorite Perch", "why": "wore the parrot for %d seconds", "min": 4, "color": Color("e63946")},
+	]
+	if mode == "mutiny":
+		defs.append({"field": "n_sabotage", "title": "Master Saboteur", "why": "%d acts of sabotage", "min": 1, "color": Color("ff5a5f")})
+	var scored := []
+	for d in defs:
+		var best = null
+		var best_v := 0.0
+		for s in sailors:
+			var v: float = float(s.get(d["field"]))
+			if v > best_v:
+				best_v = v
+				best = s
+		if best != null and best_v >= d["min"]:
+			scored.append({"title": d["title"], "why": d["why"] % int(best_v), "who": best.idx, "color": d["color"], "score": best_v / max(1.0, d["min"])})
+	scored.sort_custom(func(a, b): return a["score"] > b["score"])
+	awards = scored.slice(0, 5)

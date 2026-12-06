@@ -82,5 +82,36 @@ func _process(_delta: float) -> bool:
 	if frame == 110:
 		game.shake = 0.0
 		_snap("mutiny")
+		# Storm shot.
+		game.phase = game.Phase.LOBBY
+		game.mode = "chaos"
+		game.start_game()
+		game.tips_shown = true
+		var s = game.sailors
+		game._take_station(s[0], "helm")
+		game._take_station(s[2], "sails")
+		game._take_station(s[3], "pump")
+		s[1].pos = Vector2(700, 330)
+		s[4].pos = Vector2(420, 420)
+		game._start_event("storm")
+		game.next_event = 999.0
+		game.water = 62.0
+		for p in [Vector2(380, 300), Vector2(640, 450), Vector2(780, 300)]:
+			game._add_leak(p)
+		game.rocks.append({"x": 1080.0, "wy": 60.0, "r": 40.0, "seed": 0.5})
+		game.distance = 760.0
+	if frame == 220:
+		game.shake = 0.0
+		game.view.flash = 0.0
+		_snap("storm")
+		var s = game.sailors
+		s[0].n_patched = 7
+		s[1].n_hits = 3
+		s[2].n_pumps = 41
+		s[3].parrot_time = 12.0
+		s[4].n_shoves = 5
+		game.distance = game.GOAL_DIST
+	if frame == 240:
+		_snap("end")
 		return true
 	return false

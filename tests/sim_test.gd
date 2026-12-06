@@ -6,6 +6,7 @@ extends SceneTree
 var game
 var frame := 0
 var failures: Array[String] = []
+var paused_water := 0.0
 
 
 func _initialize() -> void:
@@ -107,6 +108,7 @@ func _process(_delta: float) -> bool:
 	if frame == 1110:
 		_check(game.phase == game.Phase.END, "majority vote on the traitor should end the round")
 		_check(game.end_title == "MUTINY CRUSHED!", "crew should win: got '%s'" % game.end_title)
+		_check(game.awards.size() > 0, "crew who patched and fired should get awards")
 		# Chaos run to port, fast-forwarded.
 		game.phase = game.Phase.LOBBY
 		game.mode = "chaos"
@@ -117,6 +119,12 @@ func _process(_delta: float) -> bool:
 		game.start_game()
 		game.water = 99.9
 		game._add_leak(Vector2(300, 380))
+	if frame == 1301:
+		game.paused = true
+		paused_water = game.water
+	if frame == 1330:
+		_check(game.water == paused_water, "nothing should happen while paused")
+		game.paused = false
 	if frame == 1400:
 		_check(game.phase == game.Phase.END and game.end_title.contains("SANK"), "full water should sink the ship (%s)" % game.end_title)
 		if failures.is_empty():
