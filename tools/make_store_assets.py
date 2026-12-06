@@ -2,8 +2,8 @@
 """Build Steam store + library art and achievement icons for the game.
 
 Inputs are real in-game renders made by tests/store_shots.gd:
-  steam/store/raw/clean/*.png  (3840x2160, no HUD)  -> key art
-  steam/store/raw/hud/*.png    (1920x1080, HUD)     -> store screenshots
+  steam/store/raw/clean/*.png  (3840x2160, photo mode, no HUD)  -> key art
+  steam/store/raw/hud/*.png    (1920x1080, six-player split screen) -> store screenshots
 
 Usage:
   python3 tools/make_store_assets.py --title "Hull of a Time"
@@ -28,8 +28,10 @@ GOLD = (255, 209, 102)
 GOLD_DARK = (201, 162, 39)
 INK = (14, 18, 26)
 
-# Ship centre in the 3840x2160 renders (game coords 560,380 scaled by 3).
-SHIP_C = (1680, 1140)
+# Ship centre in the 3840x2160 photo-mode renders (see the cameras in tests/store_shots.gd).
+SHIP_C = (1890, 1250)
+# Centre used for tall crops, nudged so bowsprit and stern both fit.
+SHIP_TALL = (1725, 1200)
 
 
 def font(size):
@@ -174,11 +176,11 @@ def main():
     place(small, logo(args.title, 440, max_height=170), 231, 87)
     small.convert("RGB").save(os.path.join(cap, "small_capsule_462x174.png"))
     capsule(key, 1232, 706, args.title, 820, 300, zoom=1.0, darken_top=True).save(os.path.join(cap, "main_capsule_1232x706.png"))
-    capsule(key, 748, 896, args.title, 640, 190, center=(1500, 1140), zoom=1.0, darken_top=True).save(os.path.join(cap, "vertical_capsule_748x896.png"))
+    capsule(key, 748, 896, args.title, 640, 190, center=SHIP_TALL, zoom=1.0, darken_top=True).save(os.path.join(cap, "vertical_capsule_748x896.png"))
     bg = crop_around(key2, 1438, 810, SHIP_C).filter(ImageFilter.GaussianBlur(6))
     ImageEnhance.Brightness(bg).enhance(0.35).save(os.path.join(cap, "page_background_1438x810.png"))
 
-    capsule(key, 600, 900, args.title, 520, 180, center=(1500, 1140), zoom=1.0, darken_top=True).save(os.path.join(lib, "library_capsule_600x900.png"))
+    capsule(key, 600, 900, args.title, 520, 180, center=SHIP_TALL, zoom=1.0, darken_top=True).save(os.path.join(lib, "library_capsule_600x900.png"))
     capsule(key, 920, 430, args.title, 640, 215, zoom=1.15).save(os.path.join(lib, "library_header_920x430.png"))
     hero = crop_around(key2, 3840, 1240, SHIP_C, 1.0)
     vignette(hero, 0.3).save(os.path.join(lib, "library_hero_3840x1240.png"))

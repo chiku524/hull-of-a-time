@@ -1,6 +1,7 @@
 extends SceneTree
 ## Headless smoke test: bots join, play a Mutiny round, and exercise every
-## station and hazard. Run with:
+## station and hazard, plus the first-person controls and split-screen panes.
+## Run with:
 ##   godot --headless --path . --script res://tests/sim_test.gd
 
 var game
@@ -11,6 +12,7 @@ var slide_x := 0.0
 var tour_checked := false
 var tour_last := ""
 var done_frame := 0
+var turn_x := 0.0
 
 
 func _initialize() -> void:
@@ -63,6 +65,39 @@ func _process(_delta: float) -> bool:
 		_bot(game.sailors[0].device, Vector2.ZERO, true)
 	if frame == 404:
 		_check(game.sailors[0].station == "sails", "bot0 should man the sails")
+		var w = game.view.world
+		_check(w.active_views == 4, "every sailor should get a first-person pane (got %d)" % w.active_views)
+		var seen := {}
+		for i in 4:
+			seen[w.views[i].area] = true
+			_check(w.views[i].area.size.x > 200.0 and w.views[i].area.size.y > 200.0, "pane %d should be a usable size" % i)
+		_check(seen.size() == 4, "panes should not overlap")
+		_check(w.layout(8, Rect2(0, 40, 1280, 680)).size() == 8, "eight sailors should get eight panes")
+		# First-person walking: left/right turns the body, forward follows it.
+		var s3 = game.sailors[3]
+		s3.pos = Vector2(600, 380)
+		s3.yaw = 0.0
+		turn_x = s3.pos.x
+		_bot(s3.device, Vector2(1, 0))
+	if frame == 404 + 38:
+		var s3 = game.sailors[3]
+		_check(absf(s3.yaw - PI * 0.5) < 0.2, "holding right should turn a sailor to starboard (yaw=%.2f)" % s3.yaw)
+		_check(absf(s3.pos.x - turn_x) < 1.0, "turning on the spot should not move the sailor")
+		_bot(s3.device, Vector2(0, -1))
+	if frame == 404 + 60:
+		var s3 = game.sailors[3]
+		_check(s3.pos.y > 400.0, "walking forward should follow the way the sailor faces (y=%.0f)" % s3.pos.y)
+		_bot(s3.device)
+		# The lookout's eyes are up the mast, and only they get the long view.
+		game._take_station(s3, "lookout")
+	if frame == 404 + 100:
+		var w = game.view.world
+		var s3 = game.sailors[3]
+		_check(w.views[3].cam.global_position.y > w.views[0].cam.global_position.y + 5.0, "the lookout's camera should be up in the crow's nest")
+		_check(w.views[3].env.fog_depth_end > w.views[0].env.fog_depth_end + 30.0, "only the lookout should see over the fog")
+		_check(w.views[3].cam.cull_mask & (w.LAYER_BODY0 << 3) == 0, "a sailor should not see their own body")
+		_check(w.views[0].cam.cull_mask & w.LAYER_LOOKOUT == 0, "deck hands should not see the lookout's omens")
+		game._leave_station(s3)
 		game.wind = 0.9
 		_bot(game.sailors[0].device, Vector2(0, -1), false)
 	if frame == 520:
@@ -109,6 +144,7 @@ func _process(_delta: float) -> bool:
 				game._leave_station(s)
 				var a := k * TAU / 3.0
 				s.pos = traitor.pos + Vector2(cos(a), sin(a)) * 30.0
+				s.yaw = (traitor.pos - s.pos).angle()  # accusing means facing them
 				k += 1
 				_bot(s.device, Vector2.ZERO, false, true)
 	if frame == 1103:
@@ -171,7 +207,7 @@ func _process(_delta: float) -> bool:
 		game.route = "north"
 		game.start_game()
 		game.next_event = 999.0
-		_bot(game.sailors[0].device, Vector2(1, 0), false)
+		_bot(game.sailors[0].device, Vector2(0, -1), false)
 	if frame == 1500:
 		_bot(game.sailors[0].device, Vector2.ZERO, false)
 		slide_x = game.sailors[0].pos.x
@@ -234,12 +270,12 @@ func _drive_tour() -> void:
 		_bot(game.sailors[i].device)
 	match id:
 		"move":
-			_bot(s0.device, Vector2(1, 0))
+			_bot(s0.device, Vector2(0, -1))
 		"helm", "lookout", "rocks":
 			_goto_station(s0, "lookout" if id == "lookout" else "helm")
 		"steer":
 			if _goto_station(s0, "helm"):
-				_bot(s0.device, Vector2(0, -1))
+				_bot(s0.device, Vector2(1, 0))
 		"leave":
 			_bot(s0.device, Vector2.ZERO, false, frame % 6 < 3)
 		"leak":

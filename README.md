@@ -2,11 +2,11 @@
 
 **One rickety ship. Two to eight sailors. One station each. Nobody sees the whole picture.**
 
-Hull of a Time is a local couch party game about a crew that can only survive by yelling at each other. Every player runs one job on a leaky, overloaded ship, and every job only shows the information *that* job needs. The lookout can see the rocks but can't steer. The helmsman can steer but can't see. The sail handler is the only one who can read the wind. Storms, a grumpy kraken and one very drunk parrot do the rest.
+Hull of a Time is a first-person couch party game about a crew that can only survive by yelling at each other. The screen splits into one pane per sailor, and each pane is that sailor's own eyes on the deck of a leaky, overloaded ship. Every player runs one job, and every job only shows the information *that* job needs. The lookout, up in the crow's nest above the fog, can see the rocks but can't steer. The helmsman can steer but can't see past the sail. The sail handler is the only one who can read the wind. Storms, a grumpy kraken and one very drunk parrot do the rest.
 
 Turn on **Mutiny Mode** and one of your friends is secretly trying to sink the ship.
 
-**[▶ Play it in your browser](https://chiku524.github.io/ship-happens/)** (keyboard or gamepads, local multiplayer on one screen) · Windows, Linux and macOS builds are attached to every [CI run](https://github.com/chiku524/ship-happens/actions) and to tagged [releases](https://github.com/chiku524/ship-happens/releases).
+**[▶ Play it in your browser](https://chiku524.github.io/ship-happens/)** (keyboard or gamepads, split-screen multiplayer on one screen) · Windows, Linux and macOS builds are attached to every [CI run](https://github.com/chiku524/ship-happens/actions) and to tagged [releases](https://github.com/chiku524/ship-happens/releases).
 
 [![CI](https://github.com/chiku524/ship-happens/actions/workflows/ci.yml/badge.svg)](https://github.com/chiku524/ship-happens/actions/workflows/ci.yml)
 
@@ -29,9 +29,9 @@ Sail the ship from the harbor to port before the hull fills with water.
 
 | Station | What you do | What only *you* can see |
 |---|---|---|
-| **Helm** | Steer the ship up and down to dodge rocks | Nothing ahead. You need the lookout |
-| **Lookout** | Clear the fog, call out rocks and kraken bubbles | Rocks beyond the horizon, with distance, and the kraken's bubbles |
-| **Sails** | Trim the sails to match the wind for speed | The wind gauge |
+| **Helm** | Steer the ship left and right to dodge rocks | A sail and a wall of fog. You need the lookout |
+| **Lookout** | Climb to the crow's nest, scan the sea, call out rocks and kraken bubbles | Over the fog: rocks with range and bearing, and the kraken's shadow under the water |
+| **Sails** | Trim the sails to match the wind for speed | The wind gauge (and a sail that bellies or flaps to match) |
 | **Port / Starboard cannons** | Hold and release to fire at tentacles on your side | Your own charge meter |
 | **Pump** | Mash to pump water out | The exact water level |
 | **Anyone on deck** | Patch leaks, unjam stations, shoo the parrot | |
@@ -57,8 +57,8 @@ Same ship, same hazards, plus one secret traitor (two traitors with 6+ players).
 
 - **Secret orders:** before the voyage, each player in turn holds ACT to peek at their role while everyone else looks away.
 - **Traitors** hold SPECIAL for 2 seconds to sabotage: at a station it **jams** the station (crew must hold ACT on it to fix it); on open deck it **drills a new leak**. Sabotage has a 15 second cooldown.
-- **Everyone** shows the same "holding SPECIAL" ring, so holding the button proves nothing.
-- **Accuse:** tap SPECIAL next to a crewmate to point at them. Accusations are public (skulls over heads). When a majority of the other living sailors accuse the same person, that sailor **walks the plank** and their role is revealed.
+- **Everyone's pane** shows the same "holding SPECIAL" ring, so holding the button proves nothing. Every pane is on the same screen, though, so a traitor has to pick a moment when nobody is watching theirs.
+- **Accuse:** face a crewmate and tap SPECIAL to point at them. Accusations are public ("ACCUSED" floats over the suspect's head, skulls appear in their pane). When a majority of the other living sailors accuse the same person, that sailor **walks the plank** and their role is revealed.
 - **Crew wins** by reaching port or throwing every traitor overboard. **Traitors win** if the ship sinks or the loyal crew is outnumbered. Throw an innocent overboard and you're one pair of hands short for the rest of the trip.
 
 ![Mutiny Mode](docs/mutiny.png)
@@ -67,13 +67,17 @@ Same ship, same hazards, plus one secret traitor (two traitors with 6+ players).
 
 Up to 8 players: 4 keyboard layouts plus any number of gamepads. Join from the lobby by pressing your ACT button.
 
-| Player slot | Move | ACT | SPECIAL |
-|---|---|---|---|
-| Keyboard A | W A S D | E | Q |
-| Keyboard B | I J K L | O | U |
-| Keyboard C | Arrow keys | `.` | `/` |
-| Keyboard D | Numpad 8 4 5 6 | Numpad 9 | Numpad 7 |
-| Gamepad | Left stick / D-pad | A (Cross) | B or X |
+| Player slot | Walk | Turn / look | ACT | SPECIAL |
+|---|---|---|---|---|
+| Keyboard A | W / S | A / D | E | Q |
+| Keyboard B | I / K | J / L | O | U |
+| Keyboard C | Up / Down | Left / Right | `.` | `/` |
+| Keyboard D | Numpad 8 / 5 | Numpad 4 / 6 | Numpad 9 | Numpad 7 |
+| Gamepad | Left stick (walk and strafe) | Right stick | A (Cross) | B or X |
+
+Everyone plays in first person. Keyboards have four keys each, so they turn on the spot and walk where they face, and the view glances down by itself when there is a leak or a fire at your feet. Gamepads walk and strafe on the left stick and look around freely with the right. At a station, left/right looks around (the lookout can scan almost the whole horizon), except at the helm where it steers.
+
+**Split screen:** one pane per sailor. Two players stack top and bottom, three or four get a 2x2 grid, five or six get 3x2 and seven or eight get 4x2. With an odd crew the last sailor gets a wider pane instead of a blank one.
 
 - **ACT:** grab a station, use the station (fire, pump), hold to patch a leak or unjam a station, shoo the parrot off someone else.
 - **SPECIAL (tap):** leave your station. On open deck: **shove** a crewmate in Chaos Crew, **accuse** them in Mutiny Mode.
@@ -88,14 +92,15 @@ Keys are bound by physical position, so the layouts work on AZERTY and other key
 
 ## Party features
 
-- **Button prompts that teach as you play.** Walk up to anything useful and a prompt appears under your sailor using *your own* key, e.g. `E: take HELM`, `hold O: patch`, `A: shoo parrot`. Taking a station briefly shows how to leave it.
+- **Button prompts that teach as you play.** Walk up to anything useful and a prompt appears in your pane using *your own* key, e.g. `E: take HELM`, `hold O: patch`, `A: shoo parrot`. Taking a station briefly shows how to leave it.
 - **An original sea shanty.** A squeezebox, bass and foot-stomp shanty (written for this game, synthesized at startup) plays throughout and speeds up as the hull floods.
 - **Three seas.** *Calm Seas* (gentler hazards, shorter trip) for first-timers, *Choppy* (the intended chaos) and *Hurricane* (relentless, longer trip).
-- **Settings that stick.** Master and music volume, screen shake, film effects and fullscreen, saved between sessions.
-- **Readable Mutiny.** Accusations are drawn as dashed arrows from accuser to suspect, so everyone can see the vote forming.
+- **Settings that stick.** Master and music volume, screen shake (also calms the ship's rolling), film effects, sun shadows and fullscreen, saved between sessions.
+- **Readable Mutiny.** Accusations float over the suspect's head with a running count, so everyone can see the vote forming.
+- **Overboard isn't the end.** A sailor who walks the plank keeps their pane: they bob in the wake watching the ship sail on, free to heckle.
 - **Sail again.** One button restarts with the same crew and mode.
 - **Hazards ramp up.** The closer you get to port, the more often rocks and events hit, and bigger crews face a busier sea.
-- **Training voyage.** The first time a crew presses Start, they get a two-minute guided tour instead of a real voyage. It goes one thing at a time (walking, the helm, leaks, the pump, sails, the fog and lookout, cannons, fire, the parrot, Mutiny accusations), points at what to do, uses each player's own buttons, and only moves on once someone has done it. Nothing can sink you while you learn. It can be skipped from the pause menu and replayed from settings.
+- **Training voyage.** The first time a crew presses Start, they get a two-minute guided tour instead of a real voyage. It goes one thing at a time (walking, the helm, leaks, the pump, sails, the fog and lookout, cannons, fire, the parrot, Mutiny accusations), drops a golden arrow on what to do and tells each pane which way to turn to find it, uses each player's own buttons, and only moves on once someone has done it. Nothing can sink you while you learn. It can be skipped from the pause menu and replayed from settings.
 - **First-voyage tips.** Crews who skip training still get a few tips on their first voyage of the session.
 - **Crew awards.** Every voyage ends with tongue-in-cheek awards for the standouts: *Duct Tape Legend* (most leaks patched), *Bilge Rat* (most pump strokes), *Kraken's Nightmare*, *Professional Shover*, *Iron Grip*, *Eagle Eye*, *Favorite Perch* (wore the parrot longest) and, in Mutiny, *Master Saboteur*.
 
@@ -105,20 +110,41 @@ Keys are bound by physical position, so the layouts work on AZERTY and other key
 
 ![Settings](docs/settings.png)
 
-## Art direction: semi-realistic toy diorama
+## Art direction: cartoon-realistic
 
-The look is a top-down "tabletop diorama": real-world materials and lighting, slightly exaggerated proportions so it still reads as a party game. **Every pixel is generated procedurally**, with no sprites, textures or audio files, so the whole game is original.
+Stylized shapes, realistic light. The eight sailors are chunky, big-headed and each a character of their own, the ship is a stubby tub with a patched sail, and the kraken is bubblegum pink. But everything is lit and shaded like the real thing: a low sun casting shadows across the planks, wet decks that shine, fresnel and glitter on the water, fog that genuinely hides the sea. **Every mesh, material and sound is generated in code**, with no models, textures or audio files, so the whole game is original.
 
-| Layer | How it's made |
+| Piece | How it's made |
 |---|---|
-| **Ocean** (`shaders/ocean.gdshader`) | Layered fbm swell with lit normals, sun glints, crest foam, foam hugging the hull, a bow wave, a wake that grows with speed, and the ship's soft shadow on the water. Storms darken and roughen it. |
-| **Deck and hull** (`shaders/wood.gdshader`) | Procedural planking: per-plank tone, grain, growth rings, seams, butt joints, nails, ambient occlusion at the rails, and wet planks that darken and shine as water rises. |
-| **Fog** (`shaders/fog.gdshader`) | Rolling noise fog that thins when someone is on lookout. |
-| **Grade** (`shaders/post.gdshader`) | Soft bloom, filmic contrast, teal/orange split-tone, storm desaturation, lightning flashes, a red danger pulse when the ship is nearly sunk, vignette and film grain. |
-| **Everything else** (`scripts/view.gd`) | Shaded sailors (skin tones, shirts, bandanas, swinging arms), faceted wet rocks with surf, a kraken with suckers and wet highlights, iron cannons on wooden carriages, a brass-hubbed helm, a canvas sail that bellies with speed, splintered leaks welling water, smoke and fireballs, and rain. Light comes from the upper left, with soft drop shadows on everything. |
+| **Sea** (`shaders/ocean3d.gdshader`) | Layered swell that really moves the surface, fine ripples in the normals, sky reflections and sun glitter, foam on crests, foam hugging the hull and a wake that grows with speed. Storms raise the swell and darken the water. |
+| **Sky** (`shaders/sky.gdshader`) | A painted gradient, a warm sun and puffy clouds with lit tops and shaded bellies. Storms close the cloud cover, the Frozen North turns it pale and cold. The same sky lights the scene and reflects in the water. |
+| **Deck and hull** (`shaders/wood3d.gdshader`) | Procedural planking in the ship's own space: per-plank tone, grain, seams, butt joints and nails, chipped teal paint, a gold rail, tar below the waterline, a wet sheen as the hull floods and frost in the north. |
+| **Sail** (`shaders/sail.gdshader`) | Striped, patched canvas that bellies when the trim matches the wind and flaps when it doesn't, with sunlight glowing through it. |
+| **Fog** | Depth fog per camera. On deck you see a ship's length; from the crow's nest you see three times as far. Kraken omens are drawn on a layer only the lookout's camera renders. |
+| **Ship, crew and creatures** (`scripts/world3d.gd`) | A lofted hull with a rounded prow, masts, shrouds, a crow's nest, cannons that kick back, a brass-hubbed wheel, a working pump lever, barrels and crates you have to walk around. Eight sailors with their own silhouettes and swinging limbs (you never see your own body, only your shadow). Faceted sea stacks and icebergs, a kraken that surfaces alongside to watch its tentacles work, blinking under the dinghy it wears as a hat, a tipsy parrot with a thimble of grog, geysering leaks, fires that light the deck, rain, snow and a lighthouse island that slides out of the fog at the end. |
+| **Grade** (`shaders/post.gdshader`) | Filmic tone mapping and glow in the 3D pass, then a light split-tone, storm desaturation, lightning flashes, a red danger pulse when the ship is nearly sunk, vignette and film grain. |
 | **Sound** (`scripts/sfx.gd`) | Every sound is synthesized at startup: cannon booms, hull crunches, splashes, pump squeaks, hammer taps, parrot squawks, rogue waves, thunder, the ship's bell and creaks, plus a looping sea ambience and storm wind. |
 
 ![Storm](docs/storm.png)
+
+### The crew
+
+Each player slot is its own character, built from primitives in `scripts/crew.gd` and tinted with that player's color. They have different heights, so they also see the deck from different eye levels. They line up and wave in the lobby.
+
+| Slot | Sailor | What you need to know |
+|---|---|---|
+| P1 | **Cap'n Bluster** | Self-appointed captain. Enormous tricorn, enormous moustache, modest competence. |
+| P2 | **Deep-Sea Dot** | Lives inside a brass diving helmet. Nobody has seen the face. Two eyes at the porthole is all you get. |
+| P3 | **Old Squall** | Sou'wester, oilskins, a beard with its own weather, and today's catch in the coat pocket. |
+| P4 | **Fern** | Ship's botanist. Wears a planter as a backpack and has a sprout growing out of the hat. |
+| P5 | **Granny Gale** | Tiny. Knitting needles through the bun, handbag on the arm. Shoves like anyone else. |
+| P6 | **Maestro Wheeze** | All leg, a floppy feathered hat, a cape and a concertina. One shanty, forty verses. |
+| P7 | **Definitely A Barrel** | A stowaway in a barrel, wearing the lid as a hat. Nobody has noticed. |
+| P8 | **Cookie** | The galley is wherever Cookie is standing. Never puts the spoon down. |
+
+![The crew](docs/crew_a.png)
+![More of the crew](docs/crew_b.png)
+![The kraken](docs/kraken.png)
 
 ## Running it
 
@@ -140,7 +166,7 @@ godot --headless --path . --export-release Web       # also: Windows, Linux, mac
 GitHub Actions (`.github/workflows/ci.yml`) runs the bot playtest on every push, exports all four builds, deploys the web build to GitHub Pages, and attaches the builds to a GitHub Release whenever a `v*` tag is pushed.
 
 ### Tests
-A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards, pausing, difficulty, button prompts, dousing a deck fire and sliding on the Frozen North's ice, then checks both the "reach port" and "sink" endings.
+A headless simulation plays a full round with bots: it joins 4 players, runs the Mutiny role reveal, checks that every sailor gets their own pane, that turning and walking work in first person, that the lookout's camera is up the mast with the long view and that nobody renders their own body, then trims the sails, patches a leak, summons the kraken and shoots it off with the cannon, triggers the parrot and a storm, votes the traitor overboard, checks crew awards, pausing, difficulty, button prompts, dousing a deck fire and sliding on the Frozen North's ice, then checks both the "reach port" and "sink" endings.
 
 ```sh
 godot --headless --fixed-fps 60 --path . --script res://tests/sim_test.gd
@@ -149,19 +175,25 @@ godot --headless --fixed-fps 60 --path . --script res://tests/sim_test.gd
 
 `tests/screenshots.gd` regenerates the images in `docs/` (needs a display, e.g. `xvfb-run`).
 
+### How the first-person view is put together
+The simulation in `game.gd` never left the flat deck plan it was born on: positions are 2D, a sailor has a heading and a pitch, and the whole thing runs headless for the bot test. `world3d.gd` reads that state every frame and poses the 3D ship around it, and gives each sailor a camera in their own pane. All panes look into the same world, so you can watch a crewmate walk past in your view while they watch you in theirs. `world.cinema = true` swaps the panes for one free camera, which is how the key art in `steam/store/` is shot.
+
 ## Project layout
 
 ```
-project.godot        Godot 4.5 project (GL Compatibility renderer, runs on low-end PCs and Steam Deck)
+project.godot        Godot 4.5 project (GL Compatibility renderer, runs on low-end PCs, Steam Deck and the web)
 scenes/main.tscn     Single scene; everything is built in code
-scripts/game.gd      Game logic: input, stations, hazards, mutiny rules, awards
-scripts/view.gd      Rendering: layered scene, procedural art, HUD
+scripts/game.gd      Game logic on a flat deck plan: input, stations, hazards, mutiny rules, awards
+scripts/crew.gd      The eight sailors, one design per player slot
+scripts/world3d.gd   The 3D world: ship, sea, sky, crew, creatures, and the split-screen cameras
+scripts/view.gd      HUD: per-pane overlays, shared banners, menus, end screens
 scripts/sfx.gd       Procedural sound synthesis
-shaders/             Ocean, wood, fog and post-process shaders
+shaders/             Sea, sky, wood, sail and post-process shaders
 tests/sim_test.gd    Headless bot playthrough
 scripts/tour.gd      Training voyage: the guided first-time tutorial
 scripts/platform.gd  Steam layer: achievements, stats, rich presence, Remote Play (works without Steam)
 tests/screenshots.gd Staged screenshots for this README
+tests/crew_shots.gd  Close-ups of the crew and the kraken
 tests/store_shots.gd Staged 1080p/4K shots for the Steam store
 tools/               Store asset generator, GodotSteam installer, SteamPipe upload script
 steam/               Store kit, achievement icons, SteamPipe scripts, rich presence tokens
@@ -192,8 +224,9 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 - [x] Rocks, reefs, storms, kraken, drunk parrot
 - [x] Mutiny Mode: secret roles, sabotage, public accusations, walk the plank
 - [x] Headless bot test
-- [x] Semi-realistic art pass: shader ocean, procedural wood, lighting, grade
+- [x] First person in split screen for up to 8, with a cartoon-realistic 3D art pass: shader sea and sky, procedural wood, sun shadows, fog
 - [x] Procedural sound effects and ambience, gamepad rumble
+- [x] Eight unique crew characters, a kraken with a face
 - [x] Pause, difficulty ramp, first-voyage tips, crew awards
 
 **Next**
@@ -202,7 +235,8 @@ Free and open source (MIT), no royalties, exports to Windows, macOS, Linux and S
 - [x] Lightning and deck fires; Frozen North route
 - [x] Web build on GitHub Pages; Windows, Linux and macOS exports via CI
 - [ ] Sailor customization (hats, beards, coats) and idle/working animations
-- [ ] More stations: anchor, crow's-nest spyglass, galley (feed the crew or they slow down), map table
+- [ ] Mouse look for a solo keyboard player
+- [ ] More stations: anchor, galley (feed the crew or they slow down), map table
 - [ ] Split-information "mini-screens" per player on phones (Jackbox-style companion page) for true hidden roles
 - [ ] More routes: ghost waters (stations swap places), tropical (the parrot has friends)
 - [ ] More Mutiny roles: the Quartermaster (sees one traitor action per voyage), the Stowaway (wins if never accused)

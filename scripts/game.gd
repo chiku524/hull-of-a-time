@@ -1,14 +1,19 @@
-extends Node2D
-## Hull of a Time: prototype of the "Chaos Crew" core loop plus "Mutiny Mode".
+extends Node
+## Hull of a Time: the "Chaos Crew" core loop plus "Mutiny Mode".
 ##
-## Everything (ship, sea, sailors, kraken, parrot) is drawn procedurally in
-## _draw(), so the prototype ships with zero external art assets.
+## This file is the whole simulation. It runs on a flat deck plan measured in
+## "deck units" (x runs stern to bow, y runs port to starboard, 40 units to the
+## metre). world3d.gd turns that plan into the 3D ship and gives every sailor a
+## first-person camera in their own split-screen pane; view.gd draws the HUD.
+## Nothing is loaded from outside art files: meshes, materials, sky and sea are
+## all built in code.
 ## Input is polled per device so up to 8 local players can share one screen:
 ## 4 keyboard layouts + up to 8 gamepads, join-in from the lobby.
 
 enum Phase { LOBBY, REVEAL, VOYAGE, END }
 
 # --- Layout -----------------------------------------------------------------
+const Crew = preload("res://scripts/crew.gd")
 const W := 1280.0
 const H := 720.0
 const SHIP_CY := 380.0
@@ -29,6 +34,9 @@ const UNJAM_TIME := 2.0
 const SABOTAGE_TIME := 2.0
 const SABOTAGE_COOLDOWN := 15.0
 const STATION_RADIUS := 44.0
+const ROCK_SPAWN_X := 3400.0     # far enough ahead to be born inside the fog
+const TURN_SPEED := 2.5          # radians per second, keyboard turning
+const LOOK_SPEED := 2.8          # radians per second, right stick
 
 const PLAYER_COLORS := [
 	Color("ff5a5f"), Color("3fa7d6"), Color("fac05e"), Color("59cd90"),
@@ -36,10 +44,10 @@ const PLAYER_COLORS := [
 ]
 
 const KB_SCHEMES := [
-	{"name": "WASD  act E  special Q", "up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "act": KEY_E, "spc": KEY_Q},
-	{"name": "IJKL  act O  special U", "up": KEY_I, "down": KEY_K, "left": KEY_J, "right": KEY_L, "act": KEY_O, "spc": KEY_U},
-	{"name": "Arrows  act .  special /", "up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "act": KEY_PERIOD, "spc": KEY_SLASH},
-	{"name": "Numpad 8456  act 9  special 7", "up": KEY_KP_8, "down": KEY_KP_5, "left": KEY_KP_4, "right": KEY_KP_6, "act": KEY_KP_9, "spc": KEY_KP_7},
+	{"name": "W/S walk  A/D turn  act E  special Q", "up": KEY_W, "down": KEY_S, "left": KEY_A, "right": KEY_D, "act": KEY_E, "spc": KEY_Q},
+	{"name": "I/K walk  J/L turn  act O  special U", "up": KEY_I, "down": KEY_K, "left": KEY_J, "right": KEY_L, "act": KEY_O, "spc": KEY_U},
+	{"name": "Arrows walk/turn  act .  special /", "up": KEY_UP, "down": KEY_DOWN, "left": KEY_LEFT, "right": KEY_RIGHT, "act": KEY_PERIOD, "spc": KEY_SLASH},
+	{"name": "Numpad 8/5 walk  4/6 turn  act 9  special 7", "up": KEY_KP_8, "down": KEY_KP_5, "left": KEY_KP_4, "right": KEY_KP_6, "act": KEY_KP_9, "spc": KEY_KP_7},
 ]
 
 const PARROT_LINES := [
@@ -73,12 +81,12 @@ const FIRE_DOUSE_RADIUS := 42.0
 const SETTINGS_PATH := "user://settings.cfg"
 
 const STATION_INFO := {
-	"helm": {"label": "HELM", "hint": "stick up/down: steer"},
+	"helm": {"label": "HELM", "hint": "left/right: steer"},
 	"pump": {"label": "PUMP", "hint": "mash ACT: pump water"},
 	"cannon_top": {"label": "PORT CANNON", "hint": "hold+release ACT: fire"},
-	"sails": {"label": "SAILS", "hint": "stick up/down: trim to wind"},
+	"sails": {"label": "SAILS", "hint": "up/down: trim to wind"},
 	"cannon_bot": {"label": "STARBOARD CANNON", "hint": "hold+release ACT: fire"},
-	"lookout": {"label": "LOOKOUT", "hint": "you see what's coming"},
+	"lookout": {"label": "LOOKOUT", "hint": "left/right: scan the sea. Shout what you see!"},
 }
 
 
@@ -89,6 +97,13 @@ class Sailor:
 	var pos := Vector2.ZERO
 	var vel := Vector2.ZERO
 	var face := Vector2.RIGHT
+	## First-person view. yaw is the body heading on the deck plan (0 = toward
+	## the bow, positive = turning to starboard), look_off is the extra head
+	## turn allowed while manning a station, pitch is looking up (+) or down (-).
+	var yaw := 0.0
+	var look_off := 0.0
+	var pitch := 0.0
+	var walk := 0.0
 	var alive := true
 	var station := ""
 	var act_hold := 0.0
@@ -120,7 +135,9 @@ var difficulty := "choppy"
 var route := "home"
 var fires: Array = []
 var goal := GOAL_DIST
-var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "fullscreen": false, "tour_done": false}
+var settings := {"master": 8, "music": 6, "shake": true, "fx": true, "shadows": true, "fullscreen": false, "tour_done": false}
+## Solid things on deck that sailors walk around: {pos, r}. Shared with the 3D view.
+var obstacles: Array = []
 ## The training voyage, while one is running (see tour.gd).
 var tour = null
 var touring := false
@@ -222,6 +239,7 @@ func _read_device(id: String) -> Dictionary:
 	if input_override.has(id):
 		return (input_override[id] as Dictionary).duplicate()
 	var mv := Vector2.ZERO
+	var look := Vector2.ZERO
 	var act := false
 	var spc := false
 	if id.begins_with("kb"):
@@ -237,6 +255,9 @@ func _read_device(id: String) -> Dictionary:
 		mv = Vector2(Input.get_joy_axis(j, JOY_AXIS_LEFT_X), Input.get_joy_axis(j, JOY_AXIS_LEFT_Y))
 		if mv.length() < 0.25:
 			mv = Vector2.ZERO
+		look = Vector2(Input.get_joy_axis(j, JOY_AXIS_RIGHT_X), Input.get_joy_axis(j, JOY_AXIS_RIGHT_Y))
+		if look.length() < 0.2:
+			look = Vector2.ZERO
 		if Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_LEFT): mv.x = -1
 		if Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_RIGHT): mv.x = 1
 		if Input.is_joy_button_pressed(j, JOY_BUTTON_DPAD_UP): mv.y = -1
@@ -245,7 +266,7 @@ func _read_device(id: String) -> Dictionary:
 		spc = Input.is_joy_button_pressed(j, JOY_BUTTON_B) or Input.is_joy_button_pressed(j, JOY_BUTTON_X)
 	if mv.length() > 1.0:
 		mv = mv.normalized()
-	return {"move": mv, "act": act, "spc": spc}
+	return {"move": mv, "look": look, "act": act, "spc": spc}
 
 
 func _poll_input() -> void:
@@ -288,6 +309,16 @@ func _sys_pressed(key: String) -> bool:
 
 func _move(id: String) -> Vector2:
 	return cur[id]["move"] if cur.has(id) else Vector2.ZERO
+
+
+func _look(id: String) -> Vector2:
+	return cur[id].get("look", Vector2.ZERO) if cur.has(id) else Vector2.ZERO
+
+
+## Gamepads walk and strafe on the left stick and look with the right one.
+## Keyboards (and bots) have four keys, so they turn with left/right instead.
+func _twin_stick(id: String) -> bool:
+	return id.begins_with("pad")
 
 
 # ============================================================================
@@ -349,11 +380,13 @@ func _update_lobby() -> void:
 			s.device = id
 			sailors.append(s)
 			_reindex()
+			_muster()
 			sfx.play("join")
 			_rumble(id, 0.4, 0.2, 0.15)
 		elif _pressed(id, "spc") and taken != null:
 			sailors.erase(taken)
 			_reindex()
+			_muster()
 	if _sys_pressed("mode"):
 		mode = "mutiny" if mode == "chaos" else "chaos"
 		sfx.play("bell", -10.0, 1.5 if mode == "mutiny" else 1.0)
@@ -425,21 +458,47 @@ func _reindex() -> void:
 		sailors[i].color = PLAYER_COLORS[i]
 
 
+## Lines the crew up on deck: where they stand in the lobby and at cast-off.
+func _muster() -> void:
+	for s in sailors:
+		# One line along the port side, so the lobby camera gets its crew photo.
+		# P1 stands at the bow end so the line reads left to right from the camera.
+		s.pos = Vector2(458 - (s.idx - (sailors.size() - 1) * 0.5) * 56, SHIP_CY - 52)
+		s.yaw = 0.0
+		s.look_off = 0.0
+		s.pitch = 0.0
+		s.face = Vector2.RIGHT
+		s.walk = 0.0
+
+
 func _reset_stations() -> void:
+	# "stand" is where the sailor's feet go, "yaw" the way they face while working.
 	stations = {
-		"helm": {"pos": Vector2(150, SHIP_CY)},
-		"pump": {"pos": Vector2(300, SHIP_CY + 80)},
-		"cannon_top": {"pos": Vector2(440, SHIP_CY - 112)},
-		"sails": {"pos": Vector2(530, SHIP_CY)},
-		"cannon_bot": {"pos": Vector2(620, SHIP_CY + 112)},
-		"lookout": {"pos": Vector2(905, SHIP_CY)},
+		"helm": {"pos": Vector2(160, SHIP_CY), "stand": Vector2(-46, 0), "yaw": 0.0},
+		"pump": {"pos": Vector2(300, SHIP_CY + 80), "stand": Vector2(-28, 0), "yaw": 0.0},
+		"cannon_top": {"pos": Vector2(440, SHIP_CY - 112), "stand": Vector2(0, 40), "yaw": -PI * 0.5},
+		"sails": {"pos": Vector2(530, SHIP_CY), "stand": Vector2(-72, 0), "yaw": 0.0},
+		"cannon_bot": {"pos": Vector2(620, SHIP_CY + 112), "stand": Vector2(0, -40), "yaw": PI * 0.5},
+		"lookout": {"pos": Vector2(820, SHIP_CY), "stand": Vector2(-26, 0), "yaw": 0.0},
 	}
 	for k in stations:
 		stations[k]["manned"] = -1
 		stations[k]["jam"] = 0.0
 		stations[k]["fix"] = 0.0
 		stations[k]["charge"] = 0.0
-		stations[k]["stand"] = Vector2(-36, 0) if k == "sails" else Vector2.ZERO
+		stations[k]["fired"] = -99.0
+	obstacles = [
+		{"pos": stations["helm"]["pos"], "r": 12.0},
+		{"pos": stations["pump"]["pos"], "r": 14.0},
+		{"pos": stations["cannon_top"]["pos"], "r": 17.0},
+		{"pos": stations["cannon_bot"]["pos"], "r": 17.0},
+		{"pos": stations["sails"]["pos"], "r": 11.0},
+		{"pos": stations["lookout"]["pos"], "r": 10.0},
+		{"pos": Vector2(215, SHIP_CY - 104), "r": 15.0, "kind": "barrel"},
+		{"pos": Vector2(700, SHIP_CY - 100), "r": 19.0, "kind": "crate"},
+		{"pos": Vector2(760, SHIP_CY + 104), "r": 15.0, "kind": "barrel"},
+		{"pos": Vector2(118, SHIP_CY + 92), "r": 18.0, "kind": "crate"},
+	]
 
 
 func start_game() -> void:
@@ -495,9 +554,7 @@ func start_game() -> void:
 		s.helm_time = 0.0
 		s.lookout_time = 0.0
 		s.parrot_time = 0.0
-		var col := s.idx % 4
-		var row := s.idx / 4
-		s.pos = Vector2(260 + col * 130, SHIP_CY - 40 + row * 80)
+	_muster()
 	if mode == "mutiny" and n < 3:
 		mode = "chaos"
 		_say("Mutiny needs 3+ sailors. Pure chaos it is!")
@@ -539,6 +596,7 @@ func _update_voyage(delta: float) -> void:
 	for s in sailors:
 		if s.alive:
 			_update_sailor(s, delta)
+	_separate()
 	_update_stations(delta)
 	_update_ship(delta)
 	_update_rocks(delta)
@@ -616,6 +674,8 @@ func _update_events(delta: float) -> void:
 						s.vel += Vector2(randf_range(-80, 80), dir * 380)
 				water = min(100.0, water + 2.0)
 				shake = 6.0
+				view.world.roll_kick = -dir
+				_effect("splash", Vector2(randf_range(250, 800), SHIP_CY - dir * (HULL_HALF + 20)), 1.0)
 				sfx.play("wave")
 				_rumble_all(0.5, 0.3, 0.4)
 				_float_text(Vector2(W * 0.5, SHIP_CY + dir * -150), "ROGUE WAVE!", Color("bde0fe"))
@@ -666,7 +726,7 @@ func _start_event(e: String) -> void:
 			_say("A drunk parrot has boarded the ship.")
 		"reef":
 			event_time = 14.0
-			_say("Iceberg field! Lookout, eyes ahead!" if route == "north" else "Rocky waters! Lookout, eyes ahead!")
+			_say("Iceberg field! Lookout, call them out!" if route == "north" else "Rocky waters! Lookout, call them out!")
 
 
 func _end_event(msg: String) -> void:
@@ -708,8 +768,11 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 	if _parrot_on(s):
 		s.parrot_time += delta
 	var mv := _move(s.device)
+	var look := _look(s.device)
 	if _parrot_on(s):
 		mv = -mv
+		look = -look
+	s.walk = 0.0
 	if s.vel.length() > 1.0:
 		s.pos += s.vel * delta
 		s.vel = s.vel.move_toward(Vector2.ZERO, 900.0 * delta)
@@ -739,22 +802,40 @@ func _update_sailor(s: Sailor, delta: float) -> void:
 		_operate_station(s, mv, delta)
 		return
 
-	# Walking.
+	# Walking, first person: turn the body, then move along where it faces.
 	var slow := 0.65 if water > 55.0 else 1.0
-	if mv != Vector2.ZERO:
-		s.face = mv.normalized()
+	var turn := look.x * LOOK_SPEED
+	var fwd := Vector2(cos(s.yaw), sin(s.yaw))
+	var wish := fwd * -mv.y
+	if _twin_stick(s.device):
+		wish += Vector2(-fwd.y, fwd.x) * mv.x
+		if look.y != 0.0:
+			s.pitch = clamp(s.pitch - look.y * 1.8 * delta, -1.2, 1.1)
+	else:
+		turn += mv.x * TURN_SPEED
+		# No look keys: glance down by yourself when there is work at your feet.
+		var busy := _nearest_leak(s.pos, 70.0) != null or _nearest_fire(s.pos, 80.0) != null
+		s.pitch = lerpf(s.pitch, -0.5 if busy else -0.05, clamp(delta * 4.0, 0.0, 1.0))
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	if mv.y > 0.0:
+		wish *= 0.7  # backing up is slower
+	s.yaw = wrapf(s.yaw + turn * delta, -PI, PI)
+	s.look_off = 0.0
+	s.face = Vector2(cos(s.yaw), sin(s.yaw))
+	s.walk = wish.length()
 	if route == "north":
 		# Iced deck: you build up momentum and slide past where you meant to stop.
-		s.slide = s.slide.move_toward(mv * WALK_SPEED * 1.15 * slow, 420.0 * delta)
+		s.slide = s.slide.move_toward(wish * WALK_SPEED * 1.15 * slow, 420.0 * delta)
 		var np := s.pos + s.slide * delta
-		var cl := _clamp_deck(np)
-		if cl.x != np.x:
+		var cl := _collide(_clamp_deck(np))
+		if absf(cl.x - np.x) > 0.01:
 			s.slide.x *= -0.3
-		if cl.y != np.y:
+		if absf(cl.y - np.y) > 0.01:
 			s.slide.y *= -0.3
 		s.pos = cl
 	else:
-		s.pos = _clamp_deck(s.pos + mv * WALK_SPEED * slow * delta)
+		s.pos = _collide(_clamp_deck(s.pos + wish * WALK_SPEED * slow * delta))
 
 	if _pressed(s.device, "act"):
 		var st := _nearest_station(s.pos)
@@ -808,6 +889,30 @@ func _clamp_deck(p: Vector2) -> Vector2:
 	return p
 
 
+## Keeps a walking sailor out of masts, cannons, barrels and the like.
+func _collide(p: Vector2) -> Vector2:
+	for o in obstacles:
+		var d: Vector2 = p - o["pos"]
+		var min_d: float = o["r"] + 10.0
+		if d.length() < min_d:
+			var dir := d.normalized() if d.length() > 0.5 else Vector2(-1, 0)
+			p = o["pos"] + dir * min_d
+	return _clamp_deck(p)
+
+
+## Crewmates don't stand inside each other: gently push walkers apart.
+func _separate() -> void:
+	for a in sailors:
+		if not a.alive or a.station != "":
+			continue
+		for b in sailors:
+			if b == a or not b.alive:
+				continue
+			var d: Vector2 = a.pos - b.pos
+			if d.length() < 22.0 and d.length() > 0.01:
+				a.pos = _clamp_deck(a.pos + d.normalized() * (22.0 - d.length()) * 0.5)
+
+
 func _nearest_station(p: Vector2) -> String:
 	var best := ""
 	var best_d := STATION_RADIUS
@@ -830,15 +935,19 @@ func _nearest_leak(p: Vector2, radius: float):
 	return best
 
 
+## The crewmate within reach that this sailor is most nearly looking at.
 func _nearest_sailor(s: Sailor, radius: float) -> Sailor:
 	var best: Sailor = null
-	var best_d := radius
+	var best_score := 99999.0
 	for o in sailors:
 		if o == s or not o.alive:
 			continue
 		var d := s.pos.distance_to(o.pos)
-		if d < best_d:
-			best_d = d
+		if d >= radius:
+			continue
+		var score: float = d - 30.0 * (o.pos - s.pos).normalized().dot(s.face)
+		if score < best_score:
+			best_score = score
 			best = o
 	return best
 
@@ -848,6 +957,10 @@ func _take_station(s: Sailor, st: String) -> void:
 	stations[st]["manned"] = s.idx
 	stations[st]["charge"] = 0.0
 	s.pos = stations[st]["pos"] + stations[st]["stand"]
+	s.yaw = stations[st]["yaw"]
+	s.look_off = 0.0
+	s.pitch = 0.0
+	s.face = Vector2(cos(s.yaw), sin(s.yaw))
 	sfx.play("creak", -10.0, 1.6)
 	s.station_t = t
 
@@ -856,8 +969,10 @@ func _leave_station(s: Sailor) -> void:
 	if s.station == "":
 		return
 	stations[s.station]["manned"] = -1
-	var away: Vector2 = (Vector2(530, SHIP_CY) - s.pos)
-	s.pos = _clamp_deck(s.pos + away.normalized() * 30.0) if away.length() > 1 else s.pos + Vector2(0, 30)
+	var away: Vector2 = (Vector2(480, SHIP_CY) - s.pos)
+	s.pos = _collide(s.pos + away.normalized() * 14.0) if away.length() > 1 else s.pos + Vector2(0, 30)
+	s.yaw = wrapf(s.yaw + s.look_off, -PI, PI)
+	s.look_off = 0.0
 	s.station = ""
 
 
@@ -951,6 +1066,23 @@ func _throw_overboard(target: Sailor) -> void:
 func _operate_station(s: Sailor, mv: Vector2, delta: float) -> void:
 	var st: Dictionary = stations[s.station]
 	s.pos = st["pos"] + st["stand"]
+	# Head movement at a station: the right stick always works, and left/right
+	# does too wherever the job itself doesn't need it (everything but the helm).
+	var look := _look(s.device)
+	if _parrot_on(s):
+		look = -look
+	var pan := look.x * LOOK_SPEED
+	if s.station != "helm":
+		pan += mv.x * TURN_SPEED * 0.8
+	var reach := 2.6 if s.station == "lookout" else 1.25
+	s.look_off = clamp(s.look_off + pan * delta, -reach, reach)
+	var rest := {"sails": 0.5, "lookout": -0.16, "pump": -0.08, "helm": 0.04}
+	if look.y != 0.0:
+		s.pitch = clamp(s.pitch - look.y * 1.8 * delta, -1.2, 1.1)
+	elif not _twin_stick(s.device):
+		s.pitch = lerpf(s.pitch, rest.get(s.station, -0.04), clamp(delta * 4.0, 0.0, 1.0))
+	s.yaw = st["yaw"]
+	s.face = Vector2(cos(s.yaw), sin(s.yaw))
 	match s.station:
 		"sails":
 			trim = clamp(trim - mv.y * 0.55 * delta, 0.0, 1.0)
@@ -987,6 +1119,7 @@ func _fire_cannon(k: String) -> bool:
 	var side := -1 if k == "cannon_top" else 1
 	var origin: Vector2 = stations[k]["pos"] + Vector2(0, side * 26)
 	stats["shots"] += 1
+	stations[k]["fired"] = t
 	shake = max(shake, 3.0)
 	sfx.play("boom", -2.0)
 	var target = null
@@ -1017,7 +1150,7 @@ func _update_ship(delta: float) -> void:
 	var steer := 0.0
 	if _station_manned("helm"):
 		var helmsman: Sailor = sailors[stations["helm"]["manned"]]
-		steer = _move(helmsman.device).y * (-1.0 if _parrot_on(helmsman) else 1.0)
+		steer = _move(helmsman.device).x * (-1.0 if _parrot_on(helmsman) else 1.0)
 	else:
 		steer = sin(t * 0.37) * 0.25  # unmanned helm: the ship drifts
 	ship_vy = lerpf(ship_vy, steer * 180.0, clamp(delta * 3.0, 0.0, 1.0))
@@ -1039,13 +1172,13 @@ func _update_rocks(delta: float) -> void:
 		var r := randf_range(22, 42)
 		if route == "north":
 			r *= 1.35
-		rocks.append({"x": W + 520.0, "wy": ship_y + randf_range(-240, 240), "r": r, "seed": randf(), "ice": route == "north"})
+		rocks.append({"x": ROCK_SPAWN_X, "wy": ship_y + randf_range(-240, 240), "r": r, "seed": randf(), "ice": route == "north"})
 	var scroll := 60.0 + 150.0 * speed
 	for rock in rocks.duplicate():
 		rock["x"] -= scroll * delta
 		var sy: float = rock["wy"] - ship_y + SHIP_CY
 		var rx: float = rock["x"]
-		if rx < -80:
+		if rx < -900:
 			rocks.erase(rock)
 			continue
 		var half := HULL_HALF
@@ -1253,8 +1386,8 @@ func _rumble_all(weak: float, strong: float, secs: float) -> void:
 
 
 const TIPS := [
-	"Walk up to a station and press ACT to take it.",
-	"Only the LOOKOUT can see through the fog. Call out the rocks!",
+	"Every pane is one sailor's eyes. Walk up to a station and press ACT to take it.",
+	"Only the LOOKOUT, up in the crow's nest, sees over the fog. Call out the rocks!",
 	"Only the SAILS can read the wind. Match the gold mark to the blue one.",
 	"Leaks fill the ship. Hold ACT on a hole to patch it, mash ACT at the PUMP.",
 ]
@@ -1355,6 +1488,7 @@ const SETTINGS_ITEMS := [
 	{"key": "music", "label": "Shanty volume"},
 	{"key": "shake", "label": "Screen shake"},
 	{"key": "fx", "label": "Film effects (grain, vignette, bloom)"},
+	{"key": "shadows", "label": "Sun shadows (turn off on slow machines)"},
 	{"key": "fullscreen", "label": "Fullscreen (F11)"},
 	{"key": "@tour", "label": "Training voyage (learn how to play)"},
 	{"key": "@invite", "label": "Invite friends (Steam Remote Play Together)"},
@@ -1383,6 +1517,7 @@ func _apply_settings() -> void:
 	sfx.set_music_volume(settings["music"] / 10.0)
 	if view:
 		view.post_rect.visible = settings["fx"]
+		view.world.set_shadows(settings["shadows"])
 	if DisplayServer.get_name() != "headless":
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
